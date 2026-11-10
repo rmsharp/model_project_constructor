@@ -79,6 +79,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 309 Did
+**Deliverable:** The operator's ruling on point (1) of `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" (`:759`): the governance documents the tool writes into a new project cite files a lower risk tier never emits, datasheets that do not exist when a report has no queries, and a section of `architecture-plan` that exists only in this repository; a content decision per file (emit it, or stop citing it). The ruling is put to the operator with measured facts, then applied or recorded (IN PROGRESS). The operator chose the area (operator rulings) and the item at two pickers, after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/ARCHITECTURE_WORKSTREAM.md` (a ruling, as Sessions 304, 307 and 308 were).
+**Started:** 2026-11-10
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 308 Did
 **Deliverable:** **The operator's ruling on point (1) of `BACKLOG.md`'s item "The `HANDOFFS.md` archive is unwatched, and its next trim has a window" — COMPLETE: the operator ruled, at a picker (the recommended option), to accept. Nothing in CI or in any test watches `docs/archive/HANDOFFS-through-2026-10-03.md` or its generated proof, on purpose, and the record is corrected: point 1 of the item now carries the ruling, the measurements that decided it and the options declined (a plain-run CI step, a self-test, a working-tree watcher, moving the archive); point 2 gains an instruction for the next trim; the index row is rewritten in plain words by the item's numbering; and the proof-loop item's "waits on" clause now says declined. No CI file, proof, test, threshold or code changed.** The operator chose the area (operator rulings) and the item at two pickers, after an opening message of "go" with the workflow-authoring reference loaded, and then the ruling at a third; each was the recommended option. **Workstream:** `methodology/workstreams/ARCHITECTURE_WORKSTREAM.md` (a ruling, as Sessions 304 and 307 were).
 **Started:** 2026-11-10 · **Completed:** 2026-11-10 (ledger-entry time).

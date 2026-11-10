@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S309
+date: 2026-11-10
+status: pending
+active_task: Settle the operator's call on point (1) of BACKLOG.md's item "What the scaffold still gets wrong after Larkspur point (2)" (item at :759): governance documents the tool writes cite files a lower risk tier never emits (three_pillar_validation.md, ongoing_monitoring.md, deployment_gates.md), datasheets that do not exist when a report has no queries, and an architecture-plan section that exists only in this repository. A content decision per file: emit it, or stop citing it. The ruling is put to the operator with measured facts, then applied or recorded. Session claimed; work beginning.
+```
+
+```handoff
 session: S308
 date: 2026-11-10
 status: complete
