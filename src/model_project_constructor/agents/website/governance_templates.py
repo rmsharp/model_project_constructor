@@ -28,6 +28,7 @@ composition entry point; everything else is private.
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any, Literal
@@ -87,6 +88,36 @@ def _tier_at_least(risk_tier: str, threshold: str) -> bool:
     """
 
     return _TIER_SEVERITY.get(risk_tier, 99) <= _TIER_SEVERITY.get(threshold, -1)
+
+
+# ---------------------------------------------------------------------------
+# What a governance document may cite (BACKLOG point (1), ruled in Session 309)
+# ---------------------------------------------------------------------------
+#
+# The model card and the EU AI Act file name other files of the project. A file a lower risk
+# tier does not write, or a datasheet when the data report holds no primary queries, must not be
+# named: ``build_governance_files`` renders both documents last, from the set of files it has
+# written, and these helpers read that set. The word "datasheet" is therefore absent from the
+# text written when none exists (``test_scaffold_runs.py`` checks it word for word).
+
+_VALIDATION_PLAN = "governance/three_pillar_validation.md"
+_MONITORING_PLAN = "governance/ongoing_monitoring.md"
+_DEPLOYMENT_GATES = "governance/deployment_gates.md"
+_AUDIT_LOG = "governance/audit_log/README.md"
+
+
+def _has_datasheets(emitted_paths: Collection[str]) -> bool:
+    """True when the set holds a datasheet (one is written per primary query)."""
+
+    return any(
+        path.startswith("data/datasheet_") and path.endswith(".md") for path in emitted_paths
+    )
+
+
+def _cited_plans(emitted_paths: Collection[str]) -> list[str]:
+    """The validation and monitoring plans the set holds, in the order the documents name them."""
+
+    return [path for path in (_VALIDATION_PLAN, _MONITORING_PLAN) if path in emitted_paths]
 
 
 # ---------------------------------------------------------------------------
@@ -241,12 +272,50 @@ def build_model_registry_entry(
     }
 
 
-def render_model_card(*, intake: dict[str, Any], project_name: str) -> str:
+def render_model_card(
+    *, intake: dict[str, Any], project_name: str, emitted_paths: Collection[str]
+) -> str:
+    """Render the model card, citing only the files in ``emitted_paths``.
+
+    The validation plan is cited only if the set holds it and the datasheets only if it holds
+    one; the text for a set without them says so and never prints the word "datasheet". It
+    reads the set only as booleans, so the card is the same for every query name.
+    """
+
     intake = neutralise_report(intake)
     governance = intake.get("governance") or {}
     model_solution = intake.get("model_solution") or {}
     metrics = ", ".join(model_solution.get("evaluation_metrics") or []) or "(none declared)"
     frameworks = ", ".join(governance.get("regulatory_frameworks") or []) or "(none)"
+    has_plan = _VALIDATION_PLAN in emitted_paths
+    has_sheets = _has_datasheets(emitted_paths)
+    if has_plan and has_sheets:
+        evaluation_data = (
+            "See `governance/three_pillar_validation.md` for the validation\n"
+            "plan and `data/datasheet_<query>.md` for dataset documentation.\n"
+        )
+    elif has_plan:
+        evaluation_data = (
+            "See `governance/three_pillar_validation.md` for the validation\n"
+            "plan. The data report holds no primary queries, so no dataset\n"
+            "documentation is scaffolded.\n"
+        )
+    elif has_sheets:
+        evaluation_data = (
+            "No validation plan is scaffolded for this risk tier. See\n"
+            "`data/datasheet_<query>.md` for dataset documentation.\n"
+        )
+    else:
+        evaluation_data = (
+            "No validation plan is scaffolded for this risk tier, and the data\n"
+            "report holds no primary queries, so no dataset documentation is\n"
+            "scaffolded either.\n"
+        )
+    training_data = (
+        "See `data/` datasheets and the Data Agent report under\n`reports/data_report.json`.\n"
+        if has_sheets
+        else "See the Data Agent report under `reports/data_report.json`.\n"
+    )
     return (
         f"# Model Card — {project_name}\n"
         "\n"
@@ -276,13 +345,11 @@ def render_model_card(*, intake: dict[str, Any], project_name: str) -> str:
         "\n"
         "## Evaluation Data\n"
         "\n"
-        "See `governance/three_pillar_validation.md` for the validation\n"
-        "plan and `data/datasheet_<query>.md` for dataset documentation.\n"
+        f"{evaluation_data}"
         "\n"
         "## Training Data\n"
         "\n"
-        "See `data/` datasheets and the Data Agent report under\n"
-        "`reports/data_report.json`.\n"
+        f"{training_data}"
         "\n"
         "## Quantitative Analyses\n"
         "\n"
@@ -325,7 +392,7 @@ def render_three_pillar_validation(*, intake: dict[str, Any]) -> str:
     return (
         "# Three-Pillar Validation Plan\n"
         "\n"
-        "> Required for tier 3 and above per architecture-plan §8.2.\n"
+        "> Required for tier 3 and above.\n"
         f"> Risk tier: `{governance.get('risk_tier', 'unknown')}`\n"
         "\n"
         "## Pillar 1 — Conceptual Soundness\n"
@@ -384,7 +451,7 @@ def render_ongoing_monitoring(*, intake: dict[str, Any]) -> str:
         "# Ongoing Monitoring Plan\n"
         "\n"
         f"- **Declared cycle time:** `{cycle_time}`\n"
-        f"- **Default cadence (from architecture-plan §8.3):** {cadence}\n"
+        f"- **Default cadence:** {cadence}\n"
         "\n"
         "## Metrics to Track\n"
         "\n"
@@ -462,7 +529,7 @@ def render_impact_assessment(*, intake: dict[str, Any]) -> str:
     return (
         "# Pre-Deployment Impact Assessment\n"
         "\n"
-        "> Required for tier 2 and above per architecture-plan §8.2.\n"
+        "> Required for tier 2 and above.\n"
         f"> Regulatory frameworks in scope: "
         f"{', '.join(governance.get('regulatory_frameworks') or []) or '(none)'}\n"
         "\n"
@@ -497,7 +564,7 @@ def render_regulatory_mapping(
     lines = [
         "# Regulatory Mapping\n",
         "\n",
-        "> Required for tier 2 and above per architecture-plan §8.2. Maps\n",
+        "> Required for tier 2 and above. Maps\n",
         "> each declared regulatory framework to the governance artifacts\n",
         "> that satisfy its documentation requirements in this repository.\n",
         "\n",
@@ -526,7 +593,7 @@ def render_lcp_integration(*, intake: dict[str, Any]) -> str:
     return (
         "# Life Cycle Process Integration\n"
         "\n"
-        "> Required for tier 1 (critical) models per architecture-plan §8.2.\n"
+        "> Required for tier 1 (critical) models.\n"
         "\n"
         "## Pathway\n"
         "\n"
@@ -547,7 +614,7 @@ def render_audit_log_readme() -> str:
     return (
         "# Audit Log\n"
         "\n"
-        "> Required for tier 1 (critical) models per architecture-plan §8.2.\n"
+        "> Required for tier 1 (critical) models.\n"
         "\n"
         "This directory stores dated audit evidence. One subdirectory per\n"
         "review event, containing:\n"
@@ -560,9 +627,47 @@ def render_audit_log_readme() -> str:
     )
 
 
-def render_eu_ai_act_compliance(*, intake: dict[str, Any]) -> str:
+def render_eu_ai_act_compliance(
+    *, intake: dict[str, Any], emitted_paths: Collection[str]
+) -> str:
+    """Render the EU AI Act file, citing only the files in ``emitted_paths``.
+
+    The plans, the deployment gates, the audit log and the datasheets are written at some risk
+    tiers and some reports only; where the set lacks one the file says so, in words that do not
+    contain the word "datasheet". Article 15 names the plans without a path, so it takes the
+    same branch as Article 9.
+    """
+
     intake = neutralise_report(intake)
     governance = intake.get("governance") or {}
+    plans = _cited_plans(emitted_paths)
+    no_plans = "No validation or monitoring plan is scaffolded for this risk tier.\n"
+    if plans:
+        risk_management = "See " + " and\n".join(f"`{path}`" for path in plans) + ".\n"
+        accuracy = "Reference validation and monitoring plans.\n"
+    else:
+        risk_management = accuracy = no_plans
+    if _has_datasheets(emitted_paths):
+        data_governance = "See the per-query datasheets under `data/datasheet_*.md`.\n"
+    else:
+        data_governance = (
+            "No per-query dataset documentation is scaffolded: the data report holds\n"
+            "no primary queries.\n"
+        )
+    if _AUDIT_LOG in emitted_paths:
+        record_keeping = "See `governance/change_log.md` and `governance/audit_log/`.\n"
+    else:
+        record_keeping = "See `governance/change_log.md`.\n"
+    if _DEPLOYMENT_GATES in emitted_paths:
+        human_oversight = (
+            "Document the human-in-the-loop override. See\n"
+            "`governance/deployment_gates.md` for rollout controls.\n"
+        )
+    else:
+        human_oversight = (
+            "Document the human-in-the-loop override and the rollout controls. No\n"
+            "deployment-gates file is scaffolded for this risk tier.\n"
+        )
     return (
         "# EU AI Act Compliance Mapping\n"
         "\n"
@@ -574,12 +679,11 @@ def render_eu_ai_act_compliance(*, intake: dict[str, Any]) -> str:
         "\n"
         "## Article 9 — Risk Management System\n"
         "\n"
-        "See `governance/three_pillar_validation.md` and\n"
-        "`governance/ongoing_monitoring.md`.\n"
+        f"{risk_management}"
         "\n"
         "## Article 10 — Data and Data Governance\n"
         "\n"
-        "See the per-query datasheets under `data/datasheet_*.md`.\n"
+        f"{data_governance}"
         "\n"
         "## Article 11 — Technical Documentation\n"
         "\n"
@@ -588,7 +692,7 @@ def render_eu_ai_act_compliance(*, intake: dict[str, Any]) -> str:
         "\n"
         "## Article 12 — Record-Keeping\n"
         "\n"
-        "See `governance/change_log.md` and (for tier 1) `governance/audit_log/`.\n"
+        f"{record_keeping}"
         "\n"
         "## Article 13 — Transparency to Users\n"
         "\n"
@@ -597,12 +701,11 @@ def render_eu_ai_act_compliance(*, intake: dict[str, Any]) -> str:
         "\n"
         "## Article 14 — Human Oversight\n"
         "\n"
-        "Document the human-in-the-loop override. See\n"
-        "`governance/deployment_gates.md` for rollout controls.\n"
+        f"{human_oversight}"
         "\n"
         "## Article 15 — Accuracy, Robustness, Cybersecurity\n"
         "\n"
-        "Reference validation and monitoring plans.\n"
+        f"{accuracy}"
     )
 
 
@@ -903,9 +1006,10 @@ def build_governance_files(
     files["governance/model_registry.json"] = render_model_registry(
         intake=intake, project_name=project_name, project_slug=project_slug
     )
-    files["governance/model_card.md"] = render_model_card(
-        intake=intake, project_name=project_name
-    )
+    # The model card and the EU AI Act file name other files, so both are rendered last, from the
+    # set of files written (below). Each takes its slot here so its place in the order, and its
+    # path in the set the mapping is rendered from, do not change.
+    files["governance/model_card.md"] = ""
     files["governance/change_log.md"] = render_change_log(intake=intake)
     files[CHECK_GOVERNANCE_PATH] = render_check_governance()
     if ci_platform == "gitlab":
@@ -953,8 +1057,19 @@ def build_governance_files(
 
     # --- Consumer-facing ---
     if affects_consumers:
+        files["governance/eu_ai_act_compliance.md"] = ""
+
+    # --- The two documents that cite files, now that every file this function writes is added ---
+    # They cite only what is in the set (Session 309's ruling on BACKLOG point (1)). Files written
+    # afterwards, ``analysis/`` and ``tests/``, are not in it; these two cite only ``analysis/``
+    # and ``reports/data_report.json``, which every project has.
+    emitted_paths = frozenset(files)
+    files["governance/model_card.md"] = render_model_card(
+        intake=intake, project_name=project_name, emitted_paths=emitted_paths
+    )
+    if affects_consumers:
         files["governance/eu_ai_act_compliance.md"] = render_eu_ai_act_compliance(
-            intake=intake
+            intake=intake, emitted_paths=emitted_paths
         )
 
     # --- The mapping, now that every file this function writes has been added ---

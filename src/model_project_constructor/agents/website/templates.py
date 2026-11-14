@@ -577,11 +577,11 @@ def render_qmd_data(*, data: dict[str, Any], project_slug: str) -> str:
     return "".join(lines)
 
 
-def render_qmd_eda() -> str:
+def render_qmd_eda(*, project_slug: str) -> str:
     return (
         _qmd_header("03 — Exploratory Data Analysis")
         + "This notebook is a scaffold. The Data Science team should:\n\n"
-        + "1. Load each primary query via ``data_loading.load_primary``.\n"
+        + f"1. Load each primary query via ``{project_slug}.data_loading.load_primary``.\n"
         + "2. Document row counts, missing-value rates, and value distributions.\n"
         + "3. Surface any anomalies that weren't caught by the Data Agent's\n"
         + "   quality checks.\n\n"
@@ -1016,7 +1016,7 @@ def build_base_files(
             intake=intake
         ),
         "analysis/02_data.qmd": render_qmd_data(data=data, project_slug=project_slug),
-        "analysis/03_eda.qmd": render_qmd_eda(),
+        "analysis/03_eda.qmd": render_qmd_eda(project_slug=project_slug),
         "analysis/04_feature_engineering.qmd": render_qmd_feature_engineering(
             project_slug=project_slug
         ),

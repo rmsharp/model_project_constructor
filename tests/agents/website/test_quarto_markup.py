@@ -1718,7 +1718,7 @@ MARKDOWN_RENDERERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] =
     "reports/intake_report.md": lambda i, d: templates.render_reports_intake_md(intake=i),
     "reports/data_report.md": lambda i, d: templates.render_reports_data_md(data=d),
     "governance/model_card.md": lambda i, d: governance_templates.render_model_card(
-        intake=i, project_name=_NAME
+        intake=i, project_name=_NAME, emitted_paths=frozenset()
     ),
     "governance/change_log.md": lambda i, d: governance_templates.render_change_log(intake=i),
     "governance/three_pillar_validation.md": (
@@ -1734,7 +1734,9 @@ MARKDOWN_RENDERERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] =
         intake=i, mapping=_mapping_for(i)
     ),
     "governance/eu_ai_act_compliance.md": (
-        lambda i, d: governance_templates.render_eu_ai_act_compliance(intake=i)
+        lambda i, d: governance_templates.render_eu_ai_act_compliance(
+            intake=i, emitted_paths=frozenset()
+        )
     ),
     "data/datasheet_x.md": lambda i, d: governance_templates.render_datasheet(
         query=d["primary_queries"][0], stem="x"

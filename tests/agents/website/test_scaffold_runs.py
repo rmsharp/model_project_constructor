@@ -631,7 +631,20 @@ class TestTheTextDescribesWhatWasGenerated:
 
     def test_datasheets_are_mentioned_exactly_where_they_exist(self, scaffold: Scaffold) -> None:
         sheets = sorted(path for path in scaffold.files if path.startswith("data/datasheet_"))
-        for path in ("README.md", "data/README.md"):
+        # The model card and the EU AI Act file (written only for a consumer-facing report) cite
+        # datasheets too; with no primary query there is none, and they must not say the word.
+        mentioning = [
+            path
+            for path in (
+                "README.md",
+                "data/README.md",
+                "governance/model_card.md",
+                "governance/eu_ai_act_compliance.md",
+            )
+            if path in scaffold.files
+        ]
+        assert "governance/model_card.md" in mentioning
+        for path in mentioning:
             assert ("datasheet" in scaffold.files[path]) == bool(sheets), path
         for sheet in sheets:
             assert Path(sheet).name in scaffold.files["data/README.md"], sheet
