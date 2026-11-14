@@ -1,18 +1,27 @@
-"""Every file a generated project's documents name is a file it has (Session 309's ruling).
+"""Every backticked path in a generated document is a file the project has (Session 309).
 
 The model card and the EU AI Act file used to name the validation plan, the monitoring plan, the
 deployment gates, a datasheet and an audit log that a lower risk tier, or a report with no primary
-queries, never writes. Six files cited a section of this repository's architecture plan, a
-concept-era archive no generated project has, and the EDA notebook named a module a reader cannot
-import. Nothing saw it: the generated check reads no prose. This runs the real ``WebsiteAgent``
-for every risk tier, with and without ``affects_consumers`` and with and without primary queries
-(16 projects) and holds the three rules the operator ruled:
+queries, never writes. Up to six files (six at tier 1, four at tier 2, two at tier 3, none at
+tier 4) cited a section of this repository's architecture plan, a concept-era archive no
+generated project has, and the EDA notebook named a module a reader cannot import. Nothing saw
+it: the generated check reads no prose. This runs the real ``WebsiteAgent`` for every risk tier,
+with and without ``affects_consumers`` and with and without primary queries (16 projects) and
+holds the three rules the operator ruled, then a fourth the independent review of the fix added:
 
 * every backticked path in every generated ``.md`` and ``.qmd`` is a file, a directory or a glob
-  with a match (a token with ``<`` is a placeholder and is skipped; a bare file name may be any
-  directory's, because ``deployment_gates.md`` cites ``ongoing_monitoring.md`` without a path);
+  with a match. A token is read as a path only if it has no space and a slash or one of nine
+  suffixes, and text inside a code fence is not read (neither is in the ruling; a markdown link,
+  a bare-text path and a path in any other kind of file are not read either). A token with ``<``
+  is a placeholder and is skipped; a bare file name may be any directory's, because
+  ``deployment_gates.md`` cites ``ongoing_monitoring.md`` without a path;
 * no generated file names this repository's architecture plan;
-* ``analysis/03_eda.qmd`` names the module that loads the data by its importable name.
+* ``analysis/03_eda.qmd`` names the module that loads the data by its importable name;
+* the model card and the EU file cite exactly what the project holds: each plan, the deployment
+  gates and the audit log iff the project has it, "No validation or monitoring plan is
+  scaffolded" iff it has no plan, and the word "datasheet" iff it has a datasheet. The first
+  rule sees only a citation of a file that is missing; this one also sees a file that is dropped
+  or denied wrongly, and the tier 4 project with no queries, which no scaffold-run variant makes.
 """
 
 from __future__ import annotations
@@ -46,8 +55,9 @@ IDS = [f"{tier}-consumers={c}-queries={q}" for tier, c, q in CELLS]
 # these suffixes (so ``data_loading.load_primary`` and ``risk_tier`` are not paths).
 SUFFIXES = {".md", ".py", ".sql", ".json", ".yaml", ".yml", ".qmd", ".toml", ".txt"}
 
-# Named by design and not files of the project (file, token): the README tells the reader to
-# write ``_quarto.yml``; the audit-log README describes what each dated review directory holds.
+# Named by design and not files of the project (file, token): the README says ``quarto render
+# analysis`` needs a ``_quarto.yml``, which the project does not ship; the audit-log README
+# describes what each dated review directory holds.
 ALLOWED = {
     ("README.md", "_quarto.yml"),
     ("governance/audit_log/README.md", "review.md"),
@@ -125,8 +135,33 @@ def test_the_eda_notebook_names_the_module_by_its_importable_name(project: dict[
     assert "def load_primary(" in project[f"src/{SLUG}/data_loading.py"]
 
 
+VALIDATION_PLAN = "governance/three_pillar_validation.md"
+MONITORING_PLAN = "governance/ongoing_monitoring.md"
+DEPLOYMENT_GATES = "governance/deployment_gates.md"
+AUDIT_LOG = "governance/audit_log/README.md"
+
+
+def test_the_two_documents_cite_exactly_what_the_project_holds(project: dict[str, str]) -> None:
+    has_datasheets = any(path.startswith("data/datasheet_") for path in project)
+    has_plans = VALIDATION_PLAN in project or MONITORING_PLAN in project
+    card = project["governance/model_card.md"]
+    assert (VALIDATION_PLAN in card) == (VALIDATION_PLAN in project)
+    assert ("datasheet" in card) == has_datasheets
+    # The EU file is written for a consumer-facing project only: half of the 16.
+    if "governance/eu_ai_act_compliance.md" in project:
+        eu = project["governance/eu_ai_act_compliance.md"]
+        for path in (VALIDATION_PLAN, MONITORING_PLAN, DEPLOYMENT_GATES):
+            assert (path in eu) == (path in project), path
+        assert ("governance/audit_log/" in eu) == (AUDIT_LOG in project)
+        assert ("datasheet" in eu) == has_datasheets
+        assert ("No validation or monitoring plan is scaffolded" in eu) == (not has_plans)
+        assert ("Reference validation and monitoring plans" in eu) == has_plans
+
+
 class TestTheCheckerCanFail:
-    """The three rules above are worth what this can catch, so it is shown to catch each."""
+    """The first rule's checker is shown to fail each way a path can fail to resolve, and to skip
+    what it is meant to skip. The other rules are single assertions: they were falsified by
+    running this file against the generator as it was, which `CHANGELOG.md` records."""
 
     FILES: dict[str, str] = {
         "governance/model_card.md": "See `governance/plan.md`.\n",
@@ -156,3 +191,18 @@ class TestTheCheckerCanFail:
     def test_a_token_in_a_code_fence_is_not_read(self) -> None:
         text = "```\n`missing/file.md`\n```\n"
         assert unresolved({"README.md": text}) == ([], 0)
+
+    def test_a_dangling_token_in_a_notebook_is_reported(self) -> None:
+        files = {"analysis/02_data.qmd": "`queries/primary/x.sql`\n"}
+        assert unresolved(files)[0] == [("analysis/02_data.qmd", "queries/primary/x.sql")]
+
+    def test_a_directory_is_not_met_by_a_longer_name(self) -> None:
+        files = {"README.md": "`data/dat`\n", "data/datasheet_a.md": "x\n"}
+        assert unresolved(files)[0] == [("README.md", "data/dat")]
+
+    def test_a_command_with_a_slash_is_not_read_as_a_path(self) -> None:
+        assert unresolved({"README.md": "`quarto render analysis/x.qmd`\n"}) == ([], 0)
+
+    def test_a_token_with_a_slash_is_not_met_by_a_file_of_that_name_elsewhere(self) -> None:
+        files = {"README.md": "`wrong/plan.md`\n", "governance/plan.md": "x\n"}
+        assert unresolved(files)[0] == [("README.md", "wrong/plan.md")]

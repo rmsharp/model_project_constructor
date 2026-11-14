@@ -96,9 +96,11 @@ def _tier_at_least(risk_tier: str, threshold: str) -> bool:
 #
 # The model card and the EU AI Act file name other files of the project. A file a lower risk
 # tier does not write, or a datasheet when the data report holds no primary queries, must not be
-# named: ``build_governance_files`` renders both documents last, from the set of files it has
-# written, and these helpers read that set. The word "datasheet" is therefore absent from the
-# text written when none exists (``test_scaffold_runs.py`` checks it word for word).
+# named: ``build_governance_files`` renders both documents once every other file it writes is in
+# the set, and these helpers read that set. The template text of a document written when no
+# datasheet exists never contains the word "datasheet" (report text and the project name pass
+# through and may). ``test_citations_resolve.py`` checks that in the 16 projects it generates and
+# ``test_scaffold_runs.py`` in the scaffold variants.
 
 _VALIDATION_PLAN = "governance/three_pillar_validation.md"
 _MONITORING_PLAN = "governance/ongoing_monitoring.md"
@@ -633,9 +635,10 @@ def render_eu_ai_act_compliance(
     """Render the EU AI Act file, citing only the files in ``emitted_paths``.
 
     The plans, the deployment gates, the audit log and the datasheets are written at some risk
-    tiers and some reports only; where the set lacks one the file says so, in words that do not
-    contain the word "datasheet". Article 15 names the plans without a path, so it takes the
-    same branch as Article 9.
+    tiers and some reports only. Where the set lacks the plans, the deployment gates or the
+    datasheets the file says so, in words that do not contain the word "datasheet"; where it
+    lacks the audit log the file does not name it. Article 15 names the plans without a path, so
+    it takes the same branch as Article 9.
     """
 
     intake = neutralise_report(intake)
@@ -1006,9 +1009,9 @@ def build_governance_files(
     files["governance/model_registry.json"] = render_model_registry(
         intake=intake, project_name=project_name, project_slug=project_slug
     )
-    # The model card and the EU AI Act file name other files, so both are rendered last, from the
-    # set of files written (below). Each takes its slot here so its place in the order, and its
-    # path in the set the mapping is rendered from, do not change.
+    # The model card and the EU AI Act file name other files, so both are rendered once every
+    # other file this function writes is in the set (below), and the mapping after them. Each takes
+    # its slot here, which keeps the file's place in the order of ``files``.
     files["governance/model_card.md"] = ""
     files["governance/change_log.md"] = render_change_log(intake=intake)
     files[CHECK_GOVERNANCE_PATH] = render_check_governance()
