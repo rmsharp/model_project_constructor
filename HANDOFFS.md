@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S310
+date: 2026-11-14
+status: pending
+active_task: Implement the operator's ruling on point (1) of BACKLOG.md's item "What the scaffold still gets wrong after Larkspur point (2)" (ruled in Session 309): the governance documents the tool writes cite only what the project has -- parts (a) to (e), one capability, the generator's cross-references.
+```
+
+```handoff
 session: S309
 date: 2026-11-10
 status: complete
