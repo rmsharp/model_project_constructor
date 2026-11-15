@@ -394,7 +394,10 @@ class TestTheIntakeReportIsRevalidated:
         bounded. The error is built by hand because the schema has nothing to make it with. The
         agent holds no token, so the scrub removes no secret by value here: that is the
         adapters' job, and this test does not claim it."""
-        hostile = "glpat-SECRET9f3kQ7xZ2mW \x1b[2J\x07 sent to https://host.example/x\nsecond line"
+        hostile = (
+            "glpat-SECRET9f3kQ7xZ2mW \x1b[2J\x07\x7f\x85 sent to https://host.example/x"
+            "\nsecond line"
+        )
         error = ValidationError.from_exception_data(
             "IntakeReport",
             [
@@ -417,3 +420,70 @@ class TestTheIntakeReportIsRevalidated:
         assert len(reason) <= len(INVALID) + MAX_HOST_TEXT + NOTICE_ROOM
         assert "more characters not shown" in reason
         assert fake_client.projects == {}
+
+    def test_a_path_is_named_once_and_an_error_on_the_whole_report_is_named_too(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        """Neither can happen with today's schema (it has no validator and no union that reports
+        one field twice), so the error is built by hand: two errors at one path and one on the
+        report as a whole, whose ``loc`` is empty."""
+        error = ValidationError.from_exception_data(
+            "IntakeReport",
+            [
+                {"type": "missing", "loc": ("governance", "risk_tier"), "input": {}},
+                {"type": "missing", "loc": ("governance", "risk_tier"), "input": {}},
+                {"type": "missing", "loc": (), "input": {}},
+            ],
+        )
+
+        def refuse(*_args: Any, **_kwargs: Any) -> IntakeReport:
+            raise error
+
+        monkeypatch.setattr(IntakeReport, "model_validate", refuse)
+        result = WebsiteAgent(fake_client).run(intake_report, data_report, repo_target)
+
+        assert result.failure_reason == f"{INVALID}governance.risk_tier, <report>"
+
+    def test_an_error_that_is_not_a_validation_error_is_not_turned_into_a_reason(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        """Only ``ValidationError`` is the ruling's refusal; a bug in the check must not read as
+        a report that failed it."""
+
+        def broken(*_args: Any, **_kwargs: Any) -> IntakeReport:
+            raise TypeError("a bug, not a verdict on the report")
+
+        monkeypatch.setattr(IntakeReport, "model_validate", broken)
+        with pytest.raises(TypeError, match="a bug"):
+            WebsiteAgent(fake_client).run(intake_report, data_report, repo_target)
+        assert fake_client.projects == {}
+
+    @pytest.mark.filterwarnings("ignore:Pydantic serializer warnings")
+    def test_a_coercible_wrong_value_passes_and_the_state_is_built_from_the_checked_dump(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        """Records a cost the operator accepted in Session 311, not a behaviour to want: the check
+        is not strict, so ``affects_consumers="false"`` (what ``model_copy(update=...)`` lets
+        through) is coerced by the check and passes, and the project is built from the dump that
+        was checked, where the value is still the string, which the builders read as true.
+        Making the check strict, or building from the validated copy, is a decision to make
+        deliberately: this test then changes with it."""
+        altered = _with_governance(intake_report, affects_consumers="false")
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.status == "COMPLETE"
+        assert "governance/eu_ai_act_compliance.md" in result.files_created

@@ -449,8 +449,12 @@ class TestAReportAlteredAfterItWasValidated:
         )
 
     def test_no_project_is_made_and_the_refusal_is_saved_and_halts_the_run(
-        self, tmp_path: Path
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
+        caplog.set_level(logging.DEBUG)
         client = FakeRepoClient()
         config = _config(tmp_path, "run_altered_tier")
         altered, data = self._altered(), _data()
@@ -471,3 +475,6 @@ class TestAReportAlteredAfterItWasValidated:
         assert _saved(config) == result.project_result
         # The saved result is what stops ``--resume`` making a second project, as for a raise.
         assert _resume_point(config) == "already_complete"
+        # One line, no control code, and nothing in the checkpoints, on the screen or in the log
+        # that the exception tests' hostile text would have put there.
+        _assert_nothing_leaked(config, result.failure_reason, capsys, caplog)

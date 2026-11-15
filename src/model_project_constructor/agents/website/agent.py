@@ -59,7 +59,7 @@ class WebsiteAgent:
         Expects both reports to have ``status == "COMPLETE"``. If either
         predecessor is incomplete, the website agent still runs — it's
         the orchestrator's job per §12 to halt the pipeline on upstream
-        failures. We surface the precondition as a ``PARTIAL`` result
+        failures. We surface the precondition as a ``FAILED`` result
         with a clear ``failure_reason`` instead of raising.
 
         The intake report is checked once more after those two status checks and before the host
