@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S313
+date: 2026-11-15
+status: pending
+active_task: Implement the operator's Session 311 rulings (i) and (ii) on BACKLOG.md's item "What the scaffold still gets wrong after Larkspur point (2)": render_model_card names, by title, the documents a declared framework asks for and the project lacks; the EU file states its scope (a yes/no EU-framework line, a note in the plan); the Larkspur README and Governance-Framework.md line 85 follow; with tests.
+```
+
+```handoff
 session: S312
 date: 2026-11-15
 status: complete

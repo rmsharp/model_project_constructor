@@ -79,6 +79,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 313 Did
+**Deliverable:** The implementation of the operator's Session 311 rulings (i) and (ii) on `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" (IN PROGRESS): (i) `render_model_card` names, by title, the documents a declared framework asks for and the project's file set lacks; (ii) the EU file states its scope (a yes/no EU-framework line, a note in the plan); the Larkspur README and `Governance-Framework.md` line 85 follow; with tests. The operator chose the area at a picker (the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-15
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 312 Did
 **Deliverable:** **The operator's Session 311 ruling (iii) on `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" — COMPLETE: `WebsiteAgent.run` revalidates the intake report after its two status checks and, on a `ValidationError`, returns the precondition `FAILED` result (`precondition_failed: intake_report_invalid=<paths>`) before the host is asked anything; 20 tests, 16 of which fail on the old code; part (iii) of the item collapsed. (i) and (ii) are not touched.** The operator chose the area and (iii) over (i)+(ii) at two pickers (each the recommended option) after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-15 · **Completed:** 2026-11-15 (ledger-entry time).
