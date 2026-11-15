@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S312
+date: 2026-11-15
+status: pending
+active_task: Implement the operator's Session 311 ruling (iii) on BACKLOG.md's item "What the scaffold still gets wrong after Larkspur point (2)": WebsiteAgent.run revalidates the intake report after its two status checks and returns the precondition FAILED result, reason built from field paths through scrub_host_text, before any project exists; with tests.
+```
+
+```handoff
 session: S311
 date: 2026-11-15
 status: complete

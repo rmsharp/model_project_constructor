@@ -79,6 +79,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 312 Did
+**Deliverable:** The implementation of the operator's Session 311 ruling (iii) on `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" (IN PROGRESS): `WebsiteAgent.run` revalidates the intake report after its two status checks and returns the precondition `FAILED` result, with field paths scrubbed through `scrub_host_text`, before any project exists; with tests. The operator chose the area and this one of the two implementation sessions at pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-15
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 311 Did
 **Deliverable:** **The operator's ruling on the three "found, not ruled" findings at the end of point (1) of `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" — COMPLETE and recorded in the item, not implemented: (i) the model card names, by title, the documents a declared framework asks for and the project lacks; (ii) the EU file keeps its `affects_consumers` trigger and states its scope (a yes/no EU-framework line and a plan note); (iii) `WebsiteAgent.run` revalidates the intake report and fails before any project exists. Each carries what was measured, the cost accepted and the options declined; five smaller findings found on the way are filed, not ruled. No source, test, CI file, proof or threshold changed.** The operator chose the area (operator rulings) and the scope (all three together) at pickers, after an opening message of "go" with the workflow-authoring reference loaded, then one option per finding and a wiki permission at two more, each the recommended option. **Workstream:** `methodology/workstreams/ARCHITECTURE_WORKSTREAM.md`.
 **Started:** 2026-11-14 · **Completed:** 2026-11-15 (ledger-entry time).
