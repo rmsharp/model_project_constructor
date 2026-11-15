@@ -80,10 +80,39 @@ updates rather than contradicts.
 ## ACTIVE TASK
 
 ### What Session 312 Did
-**Deliverable:** The implementation of the operator's Session 311 ruling (iii) on `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" (IN PROGRESS): `WebsiteAgent.run` revalidates the intake report after its two status checks and returns the precondition `FAILED` result, with field paths scrubbed through `scrub_host_text`, before any project exists; with tests. The operator chose the area and this one of the two implementation sessions at pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
-**Started:** 2026-11-15
-**Status:** Session claimed. Work beginning.
-**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+**Deliverable:** **The operator's Session 311 ruling (iii) on `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" — COMPLETE: `WebsiteAgent.run` revalidates the intake report after its two status checks and, on a `ValidationError`, returns the precondition `FAILED` result (`precondition_failed: intake_report_invalid=<paths>`) before the host is asked anything; 20 tests, 16 of which fail on the old code; part (iii) of the item collapsed. (i) and (ii) are not touched.** The operator chose the area and (iii) over (i)+(ii) at two pickers (each the recommended option) after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-15 · **Completed:** 2026-11-15 (ledger-entry time).
+**Ledger:** `CHANGELOG: written` — the claim, the two work commits' entries above it, and this close-out's, which is the newest.
+
+#### Method and verification
+Commits: `321a4b3` claim, `6831c82` the change and tests, `0f72390` the review's fixes, then this close-out. Tests first (14 of 17 red on the claim commit, finally 16 of 20); the old code on the ruled scenario (a project and 37 files, then `ValidationError` at `pipeline.py:670`). **The gate on clean clones of `6831c82` and `0f72390`** (#427): `ruff`, `mypy`, 16 proofs in both modes 0 red, 8,309 passed, 9 skipped, 5 warnings (336 s). **The review** (`wf_04f449bc-d6c`; 20 agents, 1.9 M tokens, 27 min) found no major finding and every commitment met; 14 of 15 confirmed (9 minor, 5 nit), 1 refuted. I took all confirmed ones; a 7-mutant script of mine then killed each survivor with one new test. **Smoke (3E):** the website command with `--fake` on three real reports: `COMPLETE`, exit 0. **Not run:** a live intake, a Linux CI run (the push is the operator's).
+
+### Session 311 Handoff Evaluation (by Session 312)
+
+**Score: 8/10.**
+- **+** The candidate list was exact (items found by heading); gotcha 5 (the check goes after the status checks, is not strict, scrubs the reason) was the design; the guard formula and "write the next close-out shorter" held; "four commits ahead" was right.
+- **−** **"each, when done, collapses the item and returns BACKLOG bytes (an estimate: 3 to 4 KB each)" was wrong:** collapsing (iii) while keeping its declined options and costs returned 121 B of 2,746 B, and the item ended 474 B larger (103 B of room). The margin of 455 B did not say that an index-row edit moves the limit with it (my "519 B" error).
+- **ROI: high.**
+
+### Session 312 Self-Assessment
+
+**Score: 7/10.**
+- **+** Oriented, claimed with both guards run first, tests first, old behaviour measured, the gate run twice on clean clones, the review's confirmed findings all taken, my own ledger entry corrected in a new one, the new findings re-run by me before filing.
+- **−** (1) Branches I added (dedupe, `<report>`, the exception class) had no test until the review's mutation lane found them (#434). (2) "41 files" was carried from the ruling; the fixture gives 37. (3) "519 B under 253,249 B": I did not re-derive the limit after editing the index row. (4) My compression relabelled the ruling's `Declined:` list and dropped "not shown at the picker". (5) My first two `BACKLOG.md` edits failed the guard (253,667 B, then 11 B over). (6) 1.9 M review tokens for 36 lines.
+- **Decay term:** `SESSION_NOTES.md` 190,209 B at Phase 0, 196,359 B with this record (196,608 B trigger); `BACKLOG.md` 252,794 B to 253,268 B (**limit 253,371 B, room 103 B**; net growth, nothing removed); `PROJECT_LEARNINGS.md` +1.6 KB (outside every budget).
+
+**What's next** (estimates unless derived).
+1. **No task is pre-chosen; the operator picks at Phase 0.** Candidates: **(i) and (ii)** (one session: generated text in `governance_templates.py`, the Larkspur README, a plan note, `Governance-Framework.md` line 85; line 97 needs the operator's yes); the nine unruled findings in the item, one new and real: a schema-valid `payback_months = 10**30` passes validation and crashes `run` after the host project exists (operator call: bound the field or fix the serialisation); the ledger-budgets row; the HANDOFFS archive points 2 to 4; the CI items.
+2. **The push is the operator's.** After this close-out the branch is 8 commits ahead of `origin/master` (`b6f9eb5`, `git rev-list`); nine files differ, none under `docs/wiki/`, none matching Publish Tutorial's path filters, and this push is the first to carry source and tests, so CI runs the suite.
+3. **A trim fires at the next claim:** `SESSION_NOTES.md` is 196,359 B against the 196,608 B trigger, so the next claim stub (about 960 B) crosses it. The fifteenth trim is its own session (claim, trim, close-out: three commits; the standing instructions are in `CLAUDE.md`).
+
+**Key files.** `src/model_project_constructor/agents/website/agent.py` (`:75-93` the check, `:109` `_invalid_paths`); `tests/agents/website/test_agent.py:251` and `tests/orchestrator/test_pipeline_website_failure.py:434` (the two test classes); `BACKLOG.md` (the item by heading, the bullet "Found by Session 312"); `PROJECT_LEARNINGS.md` #434. The scratch scripts are not kept.
+
+**Gotchas.**
+1. **`BACKLOG.md`'s limit moves with the index row:** `262,144 - (52,912 - <byte offset of "## Open Items"> + 501)`, 253,371 B now. Index text is free against the guard, body text counts byte for byte, and collapsing a ruled paragraph that keeps its costs returns almost nothing: expect that for (i) and (ii). Run both guards after every edit.
+2. `Governance-Framework.md` line 97 is true and 85 is false; ask the operator before touching 97 (a wiki commit publishes).
+3. `IntakeReport.model_validate(<instance>)` revalidates nothing (`revalidate_instances` defaults to never): the check validates the dump. Diff a collapsed ruling's labels and qualifiers against `git show 9e5f3e4:BACKLOG.md`.
+4. Standing: never `git stash`; do not edit `docs/wiki/` without the operator's say; absolute paths; long checks on a `git clone --local`, with the main venv's python from inside it; scratch files in the scratchpad, not `/tmp`.
 
 ### What Session 311 Did
 **Deliverable:** **The operator's ruling on the three "found, not ruled" findings at the end of point (1) of `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" — COMPLETE and recorded in the item, not implemented: (i) the model card names, by title, the documents a declared framework asks for and the project lacks; (ii) the EU file keeps its `affects_consumers` trigger and states its scope (a yes/no EU-framework line and a plan note); (iii) `WebsiteAgent.run` revalidates the intake report and fails before any project exists. Each carries what was measured, the cost accepted and the options declined; five smaller findings found on the way are filed, not ruled. No source, test, CI file, proof or threshold changed.** The operator chose the area (operator rulings) and the scope (all three together) at pickers, after an opening message of "go" with the workflow-authoring reference loaded, then one option per finding and a wiki permission at two more, each the recommended option. **Workstream:** `methodology/workstreams/ARCHITECTURE_WORKSTREAM.md`.
