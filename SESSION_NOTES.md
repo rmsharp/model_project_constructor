@@ -79,6 +79,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 311 Did
+**Deliverable:** The operator's ruling on the three "found, not ruled" findings at the end of point (1) of `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" (IN PROGRESS): (i) a declared framework's mapped documents dropped without a word at tier 4, (ii) the EU AI Act file written on `affects_consumers` alone, (iii) an unknown `risk_tier` treated as tier 4. A ruling session: scouting, options with measured costs, the operator's decisions at pickers, the ruling written into the item; no source, test or CI change. The operator chose the area (operator rulings) and the scope (all three together, the recommended option each time) at pickers, after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/ARCHITECTURE_WORKSTREAM.md`.
+**Started:** 2026-11-14
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 310 Did
 **Deliverable:** **The implementation of the operator's Session 309 ruling on point (1) of `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" — COMPLETE: the governance documents the tool writes now cite only what the project has. (a) `model_card.md` and `eu_ai_act_compliance.md` take a required `emitted_paths` and name the validation plan, the monitoring plan, the deployment gates, the audit log and the datasheets only when that set holds them, and are rendered once every other file is in it; (b) the datasheet and `audit_log/` mentions derive from that set and print no name; (c) the six "per architecture-plan" citations state the rule and drop the citation; (d) `analysis/03_eda.qmd` names `<slug>.data_loading.load_primary`; (e) `tests/agents/website/test_citations_resolve.py`, 73 tests over 16 generated projects. The item is collapsed to a "Fixed in Session 310" paragraph, with the declined options and the three still-open "found, not ruled" calls kept.** The operator chose the area at a picker (the recommended option) after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-14 · **Completed:** 2026-11-14 (ledger-entry time).
