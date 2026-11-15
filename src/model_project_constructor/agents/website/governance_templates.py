@@ -96,11 +96,12 @@ def _tier_at_least(risk_tier: str, threshold: str) -> bool:
 #
 # The model card and the EU AI Act file name other files of the project. A file a lower risk
 # tier does not write, or a datasheet when the data report holds no primary queries, must not be
-# named: ``build_governance_files`` renders both documents once every other file it writes is in
-# the set, and these helpers read that set. The template text of a document written when no
-# datasheet exists never contains the word "datasheet" (report text and the project name pass
-# through and may). ``test_citations_resolve.py`` checks that in the 16 projects it generates and
-# ``test_scaffold_runs.py`` in the scaffold variants.
+# cited by path (the model card does name such a document, by title and never by path: see
+# ``_documents_the_project_lacks``). ``build_governance_files`` renders both documents once every
+# other file it writes is in the set, and these helpers read that set. The template text of a
+# document written when no datasheet exists never contains the word "datasheet" (report text and
+# the project name pass through and may). ``test_citations_resolve.py`` checks that in the 16
+# projects it generates and ``test_scaffold_runs.py`` in the scaffold variants.
 
 _MODEL_CARD = "governance/model_card.md"
 _VALIDATION_PLAN = "governance/three_pillar_validation.md"
@@ -224,11 +225,16 @@ _DOCUMENT_TITLES: dict[str, str] = {
 
 def _declared_frameworks(governance: dict[str, Any]) -> list[str]:
     """The frameworks the report declares that the map knows, in the order declared (a name
-    declared twice is here twice). An entry that is not text cannot be looked up and is skipped."""
+    declared twice is here twice). The EU file did not read this list before Session 313, so a
+    value that is not a list, tuple or set (a number, a bare string) is read as none, and an
+    entry that is not text cannot be looked up and is skipped: neither raises here."""
 
+    declared = governance.get("regulatory_frameworks")
+    if not isinstance(declared, list | tuple | set | frozenset):
+        return []
     return [
         framework
-        for framework in governance.get("regulatory_frameworks") or []
+        for framework in declared
         if isinstance(framework, str) and framework in _FRAMEWORK_ARTIFACTS
     ]
 

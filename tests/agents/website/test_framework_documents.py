@@ -5,7 +5,7 @@ where it applies (Session 313, the operator's rulings (i) and (ii) of Session 31
 rulings. Session 310 made the two documents cite only files the project has, but a declared
 framework whose map entry names a file the risk tier or the consumer flag leaves out was still
 dropped without a word (26 of the 64 cells of 4 tiers x ``affects_consumers`` x 8 framework sets
-lose a mapped file; 20 of the 40 single-framework ones):
+lose a mapped file; 20 of the 40 with exactly one of the five known frameworks):
 
 * (i) ``render_model_card`` prints one line, in ``Ethical Considerations``, naming for each such
   framework the *titles* of the documents it lacks (titles are not paths, so the citation guard in
@@ -16,8 +16,10 @@ lose a mapped file; 20 of the 40 single-framework ones):
   the EU, and it prints a yes/no line for whether an EU framework is declared. The line is derived
   and echoes no declared name, so no report text reaches the file.
 
-The expected text below is typed here, not read from the generator: a test that computed its
-expectation with the generator's own table would pass whatever the table held.
+The titles, and each framework's line for a call with an empty set, are typed here and not read
+from the generator: a test that computed its expectation with the generator's own table would pass
+whatever the table held. The 64-cell oracle reads which documents each framework's entry names
+from the map, and holds them against the files the build really writes.
 """
 
 from __future__ import annotations
@@ -147,18 +149,25 @@ def test_the_line_follows_the_declared_frameworks_in_the_ethical_considerations(
 
 
 def test_26_of_the_64_cells_lose_a_mapped_file_and_each_says_so() -> None:
-    """The ruling's measurement: 4 tiers x the consumer flag x 8 framework sets, 26 cells, 20 of
-    the 40 with exactly one declared framework."""
+    """The ruling's measurement: 4 tiers x the consumer flag x 8 framework sets, 26 cells lose a
+    mapped file, 20 of the 40 with exactly one of the five known frameworks; and the card says so
+    in exactly those cells."""
 
-    said = 0
+    lost = 0
     single = 0
     for tier, consumers, n in CELLS:
         frameworks = FRAMEWORK_SETS[n]
         files = _build(tier, consumers, frameworks)
-        if _line(files[CARD]):
-            said += 1
-            single += len(frameworks) == 1
-    assert (said, single) == (26, 20)
+        loses = any(
+            path not in files
+            for framework in frameworks
+            for path in governance_templates._FRAMEWORK_ARTIFACTS.get(framework, [])
+            if path != CARD
+        )
+        assert bool(_line(files[CARD])) == loses, (tier, consumers, frameworks)
+        lost += loses
+        single += loses and len(frameworks) == 1 and frameworks[0] in ALL_FIVE
+    assert (lost, single) == (26, 20)
 
 
 def test_a_project_that_has_every_mapped_file_says_nothing() -> None:
@@ -171,22 +180,87 @@ def test_the_line_names_titles_and_never_a_path() -> None:
     assert ".md" not in line and "/" not in line and "datasheet" not in line.lower()
 
 
-@pytest.mark.parametrize("queries", [True, False])
-def test_the_line_does_not_depend_on_the_datasheets(queries: bool) -> None:
+def test_the_line_does_not_depend_on_the_datasheets() -> None:
     with_queries = _line(_build("tier_3_moderate", True, ["NAIC_AIS"])[CARD])
-    assert _line(_build("tier_3_moderate", True, ["NAIC_AIS"], queries=queries)[CARD]) == (
-        with_queries
+    without = _line(_build("tier_3_moderate", True, ["NAIC_AIS"], queries=False)[CARD])
+    assert with_queries == without != []
+
+
+# Typed, for a call with an empty set: each framework's map entry without the card, in the map's
+# order, titled. Nothing here is read from the generator, so a document dropped from or reordered
+# in an entry fails here even where the build's own set would still lack it.
+EMPTY_SET_LINE = {
+    "SR_26_2": "SR_26_2 (Three-Pillar Validation Plan, Ongoing Monitoring Plan, Change Log)",
+    "NAIC_AIS": "NAIC_AIS (Pre-Deployment Impact Assessment, Regulatory Mapping, Change Log)",
+    "EU_AI_ACT_ART_9": (
+        "EU_AI_ACT_ART_9 (EU AI Act Compliance Mapping, Pre-Deployment Impact Assessment, "
+        "Regulatory Mapping)"
+    ),
+    "GDPR_ART_22": (
+        "GDPR_ART_22 (EU AI Act Compliance Mapping, Pre-Deployment Impact Assessment, "
+        "Regulatory Mapping)"
+    ),
+    "ASOP_56": "ASOP_56 (Three-Pillar Validation Plan)",
+}
+
+
+@pytest.mark.parametrize("framework", list(EMPTY_SET_LINE))
+def test_a_call_with_an_empty_set_does_not_list_the_card_itself(framework: str) -> None:
+    """One framework at a time, so the rule is held for each entry that names the card (SR_26_2,
+    NAIC_AIS, ASOP_56) and the two that do not."""
+
+    card = render_model_card(
+        intake=_intake([framework]), project_name="p", emitted_paths=frozenset()
     )
+    assert _line(card) == [f"{LINE_PREFIX}{EMPTY_SET_LINE[framework]}\n"]
 
 
-def test_a_call_with_an_empty_set_does_not_list_the_card_itself() -> None:
+def test_two_frameworks_with_an_empty_set_are_joined_by_a_semicolon_in_declared_order() -> None:
     card = render_model_card(
         intake=_intake(["SR_26_2", "ASOP_56"]), project_name="p", emitted_paths=frozenset()
     )
     assert _line(card) == [
-        f"{LINE_PREFIX}SR_26_2 (Three-Pillar Validation Plan, Ongoing Monitoring Plan, "
-        "Change Log); ASOP_56 (Three-Pillar Validation Plan)\n"
+        f"{LINE_PREFIX}{EMPTY_SET_LINE['SR_26_2']}; {EMPTY_SET_LINE['ASOP_56']}\n"
     ]
+
+
+def test_a_set_that_holds_other_files_but_not_the_card_still_does_not_list_it() -> None:
+    card = render_model_card(
+        intake=_intake(["SR_26_2", "NAIC_AIS"]),
+        project_name="p",
+        emitted_paths=frozenset({"governance/three_pillar_validation.md"}),
+    )
+    assert _line(card) == [
+        f"{LINE_PREFIX}SR_26_2 (Ongoing Monitoring Plan, Change Log); "
+        "NAIC_AIS (Pre-Deployment Impact Assessment, Regulatory Mapping, Change Log)\n"
+    ]
+
+
+@pytest.mark.parametrize("kind", [list, tuple, frozenset, set])
+def test_any_collection_of_paths_is_read_the_same_way(kind: type) -> None:
+    """``emitted_paths`` is a ``Collection[str]``; the build passes a frozenset."""
+
+    held = kind(
+        [
+            CARD,
+            "governance/change_log.md",
+            "governance/three_pillar_validation.md",
+            "governance/ongoing_monitoring.md",
+        ]
+    )
+    card = render_model_card(intake=_intake(["SR_26_2"]), project_name="p", emitted_paths=held)
+    assert _line(card) == []
+
+
+def test_the_blank_lines_around_the_two_new_lines_are_kept() -> None:
+    card = _build("tier_3_moderate", True, ["NAIC_AIS"])[CARD]
+    assert (
+        f"{LINE_PREFIX}NAIC_AIS (Pre-Deployment Impact Assessment, Regulatory Mapping)\n"
+        "\n## Caveats and Recommendations\n"
+    ) in card
+    bare = _build("tier_1_critical", True, [])[CARD]
+    assert "- Regulatory frameworks: (none)\n\n## Caveats and Recommendations\n" in bare
+    assert f"{EU_LABEL}`yes`\n\n## Article 9" in _eu(["GDPR_ART_22"])
 
 
 def test_a_framework_declared_twice_is_named_once_in_declared_order() -> None:
@@ -288,21 +362,30 @@ def test_the_file_echoes_no_declared_name() -> None:
         assert name not in text, name
 
 
+@pytest.mark.parametrize(
+    ("name", "entry"),
+    [
+        ("A_FUTURE_ONE", [EU_FILE]),
+        ("A_FUTURE_TWO", ["governance/impact_assessment.md", EU_FILE]),
+    ],
+    ids=["names-it-alone", "names-it-second"],
+)
 def test_a_later_entry_that_names_the_file_counts_as_an_eu_framework(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, name: str, entry: list[str]
 ) -> None:
-    """The answer and the label read the map, so an entry added tomorrow that names the file is
-    an EU framework without anyone editing the renderer."""
+    """The answer and the label read the map, so an entry added tomorrow that names the file,
+    first or not, is an EU framework without anyone editing the renderer."""
 
-    monkeypatch.setitem(governance_templates._FRAMEWORK_ARTIFACTS, "A_FUTURE_ONE", [EU_FILE])
-    text = _eu(["A_FUTURE_ONE"])
-    label = "- **EU framework declared (`A_FUTURE_ONE` or `EU_AI_ACT_ART_9` or `GDPR_ART_22`):** "
-    assert f"{label}`yes`\n" in text
+    monkeypatch.setitem(governance_templates._FRAMEWORK_ARTIFACTS, name, entry)
+    label = f"- **EU framework declared (`{name}` or `EU_AI_ACT_ART_9` or `GDPR_ART_22`):** "
+    assert f"{label}`yes`\n" in _eu([name])
 
 
-def test_a_framework_entry_that_is_not_text_is_ignored_by_both_documents() -> None:
-    """A hand-built report can hold anything in the list; the schema allows text only, and a
-    name the map cannot look up must not be a new way for either renderer to raise."""
+def test_a_framework_entry_that_is_not_text_is_ignored_by_the_eu_file() -> None:
+    """A hand-built report can hold anything in the list; the schema allows text only. The EU
+    file did not read the list before Session 313, so a name the map cannot look up must not be a
+    new way for it to raise. (The model card joins the list as it always did and raises on a
+    non-text entry; that is not new and is not changed here.)"""
 
     intake = _intake([["x"], 3, None, "GDPR_ART_22"])  # type: ignore[list-item]
     eu = render_eu_ai_act_compliance(intake=intake, emitted_paths=frozenset())
@@ -310,6 +393,61 @@ def test_a_framework_entry_that_is_not_text_is_ignored_by_both_documents() -> No
     intake["governance"]["regulatory_frameworks"] = [["x"], 3, None]
     eu = render_eu_ai_act_compliance(intake=intake, emitted_paths=frozenset())
     assert f"{EU_LABEL}`no`\n" in eu
+
+
+@pytest.mark.parametrize("value", [5, True, 1.5, "GDPR_ART_22", {"GDPR_ART_22": 1}])
+def test_a_list_that_is_not_a_list_is_read_as_none_by_the_eu_file(value: Any) -> None:
+    """The old renderer never read the field, so a hand-built report with a number, a bare string
+    or a mapping there rendered; it still renders, and says no EU framework is declared."""
+
+    intake = _intake([])
+    intake["governance"]["regulatory_frameworks"] = value
+    eu = render_eu_ai_act_compliance(intake=intake, emitted_paths=frozenset())
+    assert f"{EU_LABEL}`no`\n" in eu
+
+
+@pytest.mark.parametrize("kind", [tuple, set, frozenset])
+def test_a_tuple_or_a_set_of_names_is_read_like_a_list(kind: type) -> None:
+    intake = _intake([])
+    intake["governance"]["regulatory_frameworks"] = kind(["GDPR_ART_22"])
+    eu = render_eu_ai_act_compliance(intake=intake, emitted_paths=frozenset())
+    assert f"{EU_LABEL}`yes`\n" in eu
+
+
+def test_a_missing_framework_list_is_none_for_both_documents() -> None:
+    intake = _intake([])
+    intake["governance"]["regulatory_frameworks"] = None
+    card = render_model_card(intake=intake, project_name="p", emitted_paths=frozenset())
+    assert _line(card) == []
+    eu = render_eu_ai_act_compliance(intake=intake, emitted_paths=frozenset())
+    assert f"{EU_LABEL}`no`\n" in eu
+    del intake["governance"]["regulatory_frameworks"]
+    assert _line(render_model_card(intake=intake, project_name="p", emitted_paths=set())) == []
+    assert f"{EU_LABEL}`no`\n" in render_eu_ai_act_compliance(intake=intake, emitted_paths=set())
+
+
+@pytest.mark.parametrize("name", ["sr_26_2", "SR_26_2 ", " SR_26_2", "Sr_26_2", "gdpr_art_22"])
+def test_a_near_miss_spelling_is_not_a_framework(name: str) -> None:
+    """The names are looked up exactly: a lowercase or padded name is one the map does not know,
+    so it is named by neither document and answers no."""
+
+    card = render_model_card(intake=_intake([name]), project_name="p", emitted_paths=frozenset())
+    assert _line(card) == []
+    eu = render_eu_ai_act_compliance(intake=_intake([name]), emitted_paths=frozenset())
+    assert f"{EU_LABEL}`no`\n" in eu
+
+
+@pytest.mark.parametrize("flag", [True, False, None])
+def test_the_answer_depends_on_the_declared_frameworks_and_not_on_the_consumer_flag(
+    flag: bool | None,
+) -> None:
+    """The file is written only for a consumer-facing project, but the answer is about the
+    frameworks: a direct call with the flag false or absent still answers from the list."""
+
+    intake = _intake(["GDPR_ART_22"])
+    intake["governance"]["affects_consumers"] = flag
+    eu = render_eu_ai_act_compliance(intake=intake, emitted_paths=frozenset())
+    assert f"{EU_LABEL}`yes`\n" in eu
 
 
 def test_a_direct_call_answers_from_the_intake_it_is_given() -> None:
