@@ -102,10 +102,12 @@ def _tier_at_least(risk_tier: str, threshold: str) -> bool:
 # through and may). ``test_citations_resolve.py`` checks that in the 16 projects it generates and
 # ``test_scaffold_runs.py`` in the scaffold variants.
 
+_MODEL_CARD = "governance/model_card.md"
 _VALIDATION_PLAN = "governance/three_pillar_validation.md"
 _MONITORING_PLAN = "governance/ongoing_monitoring.md"
 _DEPLOYMENT_GATES = "governance/deployment_gates.md"
 _AUDIT_LOG = "governance/audit_log/README.md"
+_EU_FILE = "governance/eu_ai_act_compliance.md"
 
 
 def _has_datasheets(emitted_paths: Collection[str]) -> bool:
@@ -202,6 +204,61 @@ _FRAMEWORK_ARTIFACTS: dict[str, list[str]] = {
     ],
 }
 
+# The ``# `` heading each governance document prints, for all ten of them and not only the seven
+# the map names: an entry added tomorrow may name any. The model card's heading carries the project
+# name after its title. ``test_framework_documents.py`` holds every title against the heading the
+# generator prints and fails a document that has none.
+_DOCUMENT_TITLES: dict[str, str] = {
+    "governance/model_card.md": "Model Card",
+    "governance/change_log.md": "Change Log",
+    "governance/three_pillar_validation.md": "Three-Pillar Validation Plan",
+    "governance/ongoing_monitoring.md": "Ongoing Monitoring Plan",
+    "governance/deployment_gates.md": "Deployment Gates",
+    "governance/impact_assessment.md": "Pre-Deployment Impact Assessment",
+    "governance/regulatory_mapping.md": "Regulatory Mapping",
+    "governance/lcp_integration.md": "Life Cycle Process Integration",
+    "governance/audit_log/README.md": "Audit Log",
+    "governance/eu_ai_act_compliance.md": "EU AI Act Compliance Mapping",
+}
+
+
+def _declared_frameworks(governance: dict[str, Any]) -> list[str]:
+    """The frameworks the report declares that the map knows, in the order declared (a name
+    declared twice is here twice). An entry that is not text cannot be looked up and is skipped."""
+
+    return [
+        framework
+        for framework in governance.get("regulatory_frameworks") or []
+        if isinstance(framework, str) and framework in _FRAMEWORK_ARTIFACTS
+    ]
+
+
+def _eu_frameworks() -> list[str]:
+    """The frameworks whose map entry names the EU AI Act file, read from the map so a later
+    entry that names it counts without this function knowing."""
+
+    return sorted(fw for fw, entry in _FRAMEWORK_ARTIFACTS.items() if _EU_FILE in entry)
+
+
+def _documents_the_project_lacks(
+    governance: dict[str, Any], emitted_paths: Collection[str]
+) -> dict[str, list[str]]:
+    """For each declared framework the map knows, once and in declared order (the dict keeps a
+    name's first place), the titles of the documents its entry names that ``emitted_paths`` lacks.
+    The model card is never one of them: it is the document being rendered, and a caller with an
+    empty set must not see it listed."""
+
+    lacking: dict[str, list[str]] = {}
+    for framework in _declared_frameworks(governance):
+        titles = [
+            _DOCUMENT_TITLES[path]
+            for path in _FRAMEWORK_ARTIFACTS[framework]
+            if path not in emitted_paths and path != _MODEL_CARD
+        ]
+        if titles:
+            lacking[framework] = titles
+    return lacking
+
 
 def build_regulatory_mapping(
     *,
@@ -281,7 +338,12 @@ def render_model_card(
 
     The validation plan is cited only if the set holds it and the datasheets only if it holds
     one; the text for a set without them says so and never prints the word "datasheet". It
-    reads the set only as booleans, so the card is the same for every query name.
+    reads the set only for those two and for the documents a declared framework's map entry
+    names (below), never for a query name, so the card is the same for every query name.
+
+    One line names, by title and never by path, the documents a declared framework's map entry
+    names that the set lacks (Session 311's ruling (i)). The line says the scaffold's map names
+    them, not the regulation, and it is absent when the set holds them all.
     """
 
     intake = neutralise_report(intake)
@@ -289,6 +351,15 @@ def render_model_card(
     model_solution = intake.get("model_solution") or {}
     metrics = ", ".join(model_solution.get("evaluation_metrics") or []) or "(none declared)"
     frameworks = ", ".join(governance.get("regulatory_frameworks") or []) or "(none)"
+    lacking = _documents_the_project_lacks(governance, emitted_paths)
+    framework_documents = (
+        "- Documents the scaffold's framework map names that this project does not have "
+        "(the map is the scaffold's, not the regulation's): "
+        + "; ".join(f"{framework} ({', '.join(titles)})" for framework, titles in lacking.items())
+        + "\n"
+        if lacking
+        else ""
+    )
     has_plan = _VALIDATION_PLAN in emitted_paths
     has_sheets = _has_datasheets(emitted_paths)
     if has_plan and has_sheets:
@@ -362,6 +433,7 @@ def render_model_card(
         f"- Affects consumers: `{governance.get('affects_consumers', False)}`\n"
         f"- Uses protected attributes: `{governance.get('uses_protected_attributes', False)}`\n"
         f"- Regulatory frameworks: {frameworks}\n"
+        f"{framework_documents}"
         "\n"
         "## Caveats and Recommendations\n"
         "\n"
@@ -639,10 +711,17 @@ def render_eu_ai_act_compliance(
     datasheets the file says so, in words that do not contain the word "datasheet"; where it
     lacks the audit log the file does not name it. Article 15 names the plans without a path, so
     it takes the same branch as Article 9.
+
+    The file is written for every consumer-facing project and the intake does not ask where the
+    model is used, so the header says it applies only if the model or its output is used in the
+    EU, and a yes/no line says whether an EU framework is declared (Session 311's ruling (ii)).
+    The answer is derived and no declared name is printed, so no report text reaches the file.
     """
 
     intake = neutralise_report(intake)
     governance = intake.get("governance") or {}
+    eu_names = _eu_frameworks()
+    eu_declared = any(name in eu_names for name in _declared_frameworks(governance))
     plans = _cited_plans(emitted_paths)
     no_plans = "No validation or monitoring plan is scaffolded for this risk tier.\n"
     if plans:
@@ -674,11 +753,14 @@ def render_eu_ai_act_compliance(
     return (
         "# EU AI Act Compliance Mapping\n"
         "\n"
-        "> Emitted when `affects_consumers=true` in the intake governance\n"
-        "> block. Maps the model to EU AI Act Articles 9–15.\n"
+        "> Written for every consumer-facing project (`affects_consumers=true` in the\n"
+        "> intake governance block). It applies only if the model or its output is used\n"
+        "> in the EU. Maps the model to EU AI Act Articles 9–15.\n"
         "\n"
         f"- **Affects consumers:** `{governance.get('affects_consumers', False)}`\n"
         f"- **Uses protected attributes:** `{governance.get('uses_protected_attributes', False)}`\n"
+        f"- **EU framework declared ({' or '.join(f'`{name}`' for name in eu_names)}):** "
+        f"`{'yes' if eu_declared else 'no'}`\n"
         "\n"
         "## Article 9 — Risk Management System\n"
         "\n"
