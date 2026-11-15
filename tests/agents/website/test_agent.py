@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import create_autospec
 
+import pytest
+from pydantic import ValidationError
+
+from model_project_constructor.agents.website._host_text import MAX_HOST_TEXT, NOTICE_ROOM
 from model_project_constructor.agents.website.agent import WebsiteAgent
 from model_project_constructor.agents.website.fake_client import FakeRepoClient
+from model_project_constructor.agents.website.protocol import RepoClient
+from model_project_constructor.schemas.v1.intake import IntakeReport
 from model_project_constructor.schemas.v1.repo import RepoTarget
 
 
@@ -214,3 +221,199 @@ class TestWebsiteAgentRun:
         # Manifest is empty in 4A but the tier/cycle time must mirror intake
         assert result.governance_manifest.risk_tier == "tier_3_moderate"
         assert result.governance_manifest.cycle_time == "tactical"
+
+
+#: Eight values a ``risk_tier`` must never hold. ``model_copy(update=...)`` does not validate, so
+#: a report altered after it was validated can carry any of them; without the revalidation
+#: ``build_governance_files`` treated each as tier 4 and the run built a project from it.
+ODD_TIERS: list[Any] = [
+    "Tier_1_Critical",
+    "tier1",
+    "",
+    None,
+    "tier_5",
+    "tier_4_low ",
+    "TIER_4_LOW",
+    4,
+]
+
+#: The reason's first words: the agent's own, as for the two status checks.
+INVALID = "precondition_failed: intake_report_invalid="
+
+
+def _with_governance(report: IntakeReport, **fields: Any) -> IntakeReport:
+    """``report`` with governance fields replaced and NOT validated, as ``model_copy`` does."""
+    return report.model_copy(
+        update={"governance": report.governance.model_copy(update=fields)}
+    )
+
+
+class TestTheIntakeReportIsRevalidated:
+    """``WebsiteAgent.run`` checks the report it is handed (Session 311's ruling (iii)).
+
+    Every shipped entry point validates a report before it reaches the agent, so the cases here
+    are reports altered afterwards: ``model_copy(update=...)``, ``model_construct``, a caller that
+    skips the parse. The check fails the run before the host is asked anything.
+    """
+
+    @pytest.mark.parametrize("tier", ODD_TIERS, ids=repr)
+    def test_a_risk_tier_outside_the_four_fails_the_run_and_creates_nothing(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+        tier: Any,
+    ) -> None:
+        altered = _with_governance(intake_report, risk_tier=tier)
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.status == "FAILED"
+        assert result.failure_reason == f"{INVALID}governance.risk_tier"
+        assert result.project_url == ""
+        assert result.project_id == ""
+        assert result.initial_commit_sha == ""
+        assert result.files_created == []
+        assert result.governance_manifest.artifacts_created == []
+        assert fake_client.projects == {}
+
+    def test_the_host_is_not_asked_anything(
+        self, intake_report: IntakeReport, data_report: Any, repo_target: RepoTarget
+    ) -> None:
+        client = create_autospec(RepoClient, instance=True)
+        altered = _with_governance(intake_report, risk_tier="tier1")
+        result = WebsiteAgent(client).run(altered, data_report, repo_target)
+
+        assert result.status == "FAILED"
+        assert client.method_calls == []
+
+    def test_the_reason_holds_paths_and_never_a_value(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        altered = _with_governance(intake_report, risk_tier="tier-SECRET-9f3kQ7xZ")
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.failure_reason is not None
+        assert "SECRET" not in result.failure_reason
+        assert "tier-" not in result.failure_reason
+
+    @pytest.mark.filterwarnings("ignore:Pydantic serializer warnings")
+    def test_every_invalid_field_is_named_once_in_the_schemas_order_with_list_positions(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        altered = _with_governance(intake_report, risk_tier="tier1").model_copy(
+            update={"questions_asked": "many", "qa_pairs": [{"question": "q"}]}
+        )
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.failure_reason == (
+            f"{INVALID}governance.risk_tier, questions_asked, qa_pairs.0.answer"
+        )
+
+    def test_a_missing_field_is_named(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        # ``model_construct`` skips validation and leaves a required field out.
+        governance = type(intake_report.governance).model_construct(
+            cycle_time="tactical",
+            cycle_time_rationale="r",
+            risk_tier_rationale="r",
+            regulatory_frameworks=[],
+            affects_consumers=True,
+            uses_protected_attributes=False,
+        )
+        altered = intake_report.model_copy(update={"governance": governance})
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.failure_reason == f"{INVALID}governance.risk_tier"
+        assert fake_client.projects == {}
+
+    def test_an_incomplete_report_keeps_the_reason_the_status_check_gives(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        """The check runs after the two status checks, so a report that is both says which."""
+        altered = _with_governance(intake_report, risk_tier="tier1").model_copy(
+            update={"status": "DRAFT_INCOMPLETE", "missing_fields": ["x"]}
+        )
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.failure_reason == "precondition_failed: intake_status=DRAFT_INCOMPLETE"
+
+    def test_an_incomplete_data_report_keeps_the_reason_the_status_check_gives(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        altered = _with_governance(intake_report, risk_tier="tier1")
+        incomplete = data_report.model_copy(update={"status": "EXECUTION_FAILED"})
+        result = WebsiteAgent(fake_client).run(altered, incomplete, repo_target)
+
+        assert result.failure_reason == "precondition_failed: data_status=EXECUTION_FAILED"
+
+    def test_a_valid_report_is_not_refused_and_is_not_changed(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        before = intake_report.model_dump_json()
+        result = WebsiteAgent(fake_client).run(intake_report, data_report, repo_target)
+
+        assert result.status == "COMPLETE"
+        assert intake_report.model_dump_json() == before
+
+    def test_a_path_the_schema_did_not_choose_is_scrubbed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+    ) -> None:
+        """A ``loc`` segment is a field name today, but an input key if the schema ever holds a
+        dict, so the reason goes through ``scrub_host_text``: one line, no control character,
+        bounded. The error is built by hand because the schema has nothing to make it with. The
+        agent holds no token, so the scrub removes no secret by value here: that is the
+        adapters' job, and this test does not claim it."""
+        hostile = "glpat-SECRET9f3kQ7xZ2mW \x1b[2J\x07 sent to https://host.example/x\nsecond line"
+        error = ValidationError.from_exception_data(
+            "IntakeReport",
+            [
+                {"type": "missing", "loc": ("governance", f"{hostile}{n}" * 20), "input": {}}
+                for n in range(400)
+            ],
+        )
+
+        def refuse(*_args: Any, **_kwargs: Any) -> IntakeReport:
+            raise error
+
+        monkeypatch.setattr(IntakeReport, "model_validate", refuse)
+        result = WebsiteAgent(fake_client).run(intake_report, data_report, repo_target)
+
+        reason = result.failure_reason
+        assert reason is not None
+        assert reason.startswith(INVALID)
+        assert len(reason.splitlines()) == 1
+        assert not any(ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in reason)
+        assert len(reason) <= len(INVALID) + MAX_HOST_TEXT + NOTICE_ROOM
+        assert "more characters not shown" in reason
+        assert fake_client.projects == {}

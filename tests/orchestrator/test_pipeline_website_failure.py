@@ -24,6 +24,8 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from model_project_constructor.agents.website.agent import WebsiteAgent
+from model_project_constructor.agents.website.fake_client import FakeRepoClient
 from model_project_constructor.orchestrator import (
     CheckpointStore,
     PipelineConfig,
@@ -427,3 +429,45 @@ class TestWhatDoesNotChange:
         saved = config.checkpoint_dir / config.run_id / "RepoProjectResult.result.json"
         assert not saved.exists()
 
+
+
+class TestAReportAlteredAfterItWasValidated:
+    """Session 311's ruling (iii), through the pipeline and a real ``WebsiteAgent``.
+
+    A report altered after it was validated (``model_copy(update=...)`` does not validate) used to
+    create a project on the host, commit it as tier 4 and then raise while the manifest was
+    assembled, and ``_website_failure`` built its own manifest from the same bad value, so no
+    result was saved at all. Now the agent refuses the report before the host is asked anything,
+    and the refusal is a result like any other.
+    """
+
+    @staticmethod
+    def _altered() -> IntakeReport:
+        intake = _intake()
+        return intake.model_copy(
+            update={"governance": intake.governance.model_copy(update={"risk_tier": "tier1"})}
+        )
+
+    def test_no_project_is_made_and_the_refusal_is_saved_and_halts_the_run(
+        self, tmp_path: Path
+    ) -> None:
+        client = FakeRepoClient()
+        config = _config(tmp_path, "run_altered_tier")
+        altered, data = self._altered(), _data()
+
+        result = run_pipeline(
+            config,
+            intake_runner=lambda: altered,
+            data_runner=lambda _request: data,
+            website_runner=WebsiteAgent(client).run,
+        )
+
+        reason = "precondition_failed: intake_report_invalid=governance.risk_tier"
+        assert result.status == "FAILED_AT_WEBSITE"
+        assert result.failure_reason == reason
+        assert result.project_result is not None
+        assert result.project_result.status == "FAILED"
+        assert client.projects == {}
+        assert _saved(config) == result.project_result
+        # The saved result is what stops ``--resume`` making a second project, as for a raise.
+        assert _resume_point(config) == "already_complete"
