@@ -82,7 +82,7 @@ This **model-health cadence** governs technical monitoring — drift, population
 
 ## Regulatory framework mapping
 
-When `regulatory_frameworks` are declared in the intake report, the website agent generates a `governance/regulatory_mapping.md` that maps each framework to the specific artifacts satisfying its requirements.
+When `regulatory_frameworks` are declared in the intake report, the website agent generates a `governance/regulatory_mapping.md` at risk tiers 1 and 2 that maps each framework to the artifacts the project has for it; tiers 3 and 4 get no mapping file. When a declared framework's entry in the scaffold's map names a document the project does not have (for example the mapping file itself at tiers 3 and 4, or the EU AI Act file when `affects_consumers` is false), the model card names that document by title.
 
 Supported frameworks:
 
