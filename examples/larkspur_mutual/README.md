@@ -148,7 +148,9 @@ second reviewer could not refute it, and I have not re-run it.
    candidate features appear in no human-readable document, only in the JSON and the SQL; the
    stakeholder's request for a review of who gets the fast track is reduced to booleans in the
    governance files; and at risk tier 3 no `regulatory_mapping.md` is emitted, so the NAIC mapping is
-   visible only in the checkpoint.
+   visible only in the checkpoint. Since Session 313 the model card says what is missing: it names, by
+   title, the two documents NAIC's entry asks for that tier 3 does not write (the pre-deployment impact
+   assessment and the regulatory mapping).
 
 **Live hosts (not exercised here)**
 

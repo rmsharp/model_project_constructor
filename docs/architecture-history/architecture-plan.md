@@ -604,6 +604,8 @@ Proportional to `risk_tier` + `cycle_time`, the Website Agent scaffolds:
 **If `affects_consumers=true` and EU deployment in scope, additionally:**
 - `governance/eu_ai_act_compliance.md` — explicit Article 9–15 mapping
 
+> **Note (Phase 4B, Session 313):** The Website Agent writes `governance/eu_ai_act_compliance.md` for every project with `affects_consumers=true` and does not test for "EU deployment in scope", which the intake does not capture (the operator's ruling, Session 311). The file's header says it applies only if the model or its output is used in the EU, and a yes/no line says whether an EU framework (`EU_AI_ACT_ART_9` or `GDPR_ART_22`) is declared. That wording is the session's, not a compliance owner's.
+
 ### 8.3 Cycle-Time-Driven Monitoring Cadence
 
 The Website Agent writes the monitoring cadence into `governance/ongoing_monitoring.md` based on `cycle_time`:
