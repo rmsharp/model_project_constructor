@@ -79,6 +79,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 314 Did
+**Deliverable:** **The fifteenth trim of `SESSION_NOTES.md`: the live file is 204,780 B against the 196,608 B trigger, so by the byte rule (`CLAUDE.md`'s trim bullets) the oldest records move, as a pure byte slice, into a new write-once shard under `docs/architecture-history/` with its own proof, and the live file is cut back to at most 98,304 B.** (IN PROGRESS) The operator chose this at a picker (the recommended option, after an opening message of "go" with the workflow-authoring reference loaded). Claim, trim and close-out are three commits, and the trim commit carries no record edit. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (the nearest; the trim authors a proof script). Session 305's record, the fourteenth trim, is the worked precedent.
+**Started:** 2026-11-19 10:00
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 313 Did
 **Deliverable:** **The operator's Session 311 rulings (i) and (ii) on `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)" — COMPLETE: the model card prints one line naming, by title, the documents a declared framework's map entry names that the project lacks (26 of the ruling's 64 cells get it); the EU file says it applies only if the model or its output is used in the EU and prints a yes/no line for whether an EU framework is declared; a note in the plan, a sentence in the Larkspur README and `Governance-Framework.md` line 85 (published) follow; the item is collapsed. (iii) was Session 312's; nothing else is touched.** The operator chose the area at a picker and, at a second, to leave wiki line 97 alone (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-15 · **Completed:** 2026-11-15 (ledger-entry time).
