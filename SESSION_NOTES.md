@@ -80,6 +80,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 315 Did
+**Deliverable:** **Fix the `payback_months = 10**30` crash, the one real defect among the unruled findings in `BACKLOG.md`'s item "What the scaffold still gets wrong after Larkspur point (2)": a schema-valid report with `estimated_value.payback_months = 10**30` passes the check and then raises `TypeError: Integer exceeds 64-bit range` from the graph's checkpoint serializer after the host project exists.** (IN PROGRESS) The operator chose the area and then this item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-27
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 314 Did
 **Deliverable:** **The fifteenth trim of `SESSION_NOTES.md` — COMPLETE: Sessions 306 to 299 (eight records, 431 lines, 115,668 B) moved, as a pure byte slice, into the write-once `docs/architecture-history/SESSION_NOTES-S306-through-S299.md` (487 lines with its 56-line banner), with its own proof; the live file went from 205,869 B to 90,314 B (trigger 196,608 B, target at most 98,304 B), keeping 8 records of which 7 are non-stub, with no record edited.** The operator chose the trim at a picker (the recommended option, after an opening message of "go" with the workflow-authoring reference loaded) and, at the commit gate, the eight-file trim commit (the recommended option). **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (the nearest; the trim authors a proof script). Session 305's record was the worked precedent. Mid-session the operator asked what remains of the second tutorial; it was answered from the repository and changed nothing (What's next, item 1).
 **Started:** 2026-11-19 10:00 · **Completed:** 2026-11-19 (ledger-entry time).

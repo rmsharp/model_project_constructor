@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S315
+date: 2026-11-27
+status: pending
+active_task: Fix the payback_months = 10**30 crash (BACKLOG.md, the item "What the scaffold still gets wrong after Larkspur point (2)", Session 312's finding): a schema-valid report with estimated_value.payback_months = 10**30 passes the check and then raises TypeError "Integer exceeds 64-bit range" from the graph's checkpoint serializer after the host project exists. The operator chose the area and the item at two pickers. Claim, fix, close out.
+```
+
+```handoff
 session: S314
 date: 2026-11-19
 status: complete
