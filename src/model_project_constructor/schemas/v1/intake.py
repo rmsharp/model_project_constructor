@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field
 
 from model_project_constructor.schemas.v1.common import (
+    CheckpointInt,
     CycleTime,
     ModelType,
     RiskTier,
@@ -55,7 +56,7 @@ class EstimatedValue(StrictBase):
     annual_cost_of_inaction_usd_high: float | None = None
     implementation_cost_band_usd_low: float | None = None
     implementation_cost_band_usd_high: float | None = None
-    payback_months: int | None = None
+    payback_months: CheckpointInt | None = None
     value_drivers: list[str] = Field(default_factory=list)
 
 
@@ -68,7 +69,7 @@ class ValueMeasurementPlan(StrictBase):
     counterfactual_rationale: str | None = None
     attribution_method_narrative: str | None = None
 
-    evaluation_horizon_months: int | None = None
+    evaluation_horizon_months: CheckpointInt | None = None
     logging_requirements: list[str] = Field(default_factory=list)
     review_cadence: ReviewCadence | None = None
     success_criteria: list[str] = Field(default_factory=list)
@@ -110,7 +111,7 @@ class IntakeReport(StrictBase):
     stakeholder_id: str
     session_id: str
     created_at: datetime
-    questions_asked: int
-    revision_cycles: int = 0
+    questions_asked: CheckpointInt
+    revision_cycles: CheckpointInt = 0
 
     qa_pairs: list[QAPair] = Field(default_factory=list)

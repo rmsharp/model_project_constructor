@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class StrictBase(BaseModel):
@@ -19,6 +19,20 @@ class StrictBase(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", protected_namespaces=())
+
+
+# The widest integer the graphs' checkpoint serializer carries: LangGraph's msgpack
+# ``JsonPlusSerializer`` packs a signed or unsigned 64-bit integer and raises
+# ``TypeError: Integer exceeds 64-bit range`` for anything else. Pydantic's ``int`` has no limit,
+# so a report whose integer was past this range validated, created the host project, and then
+# crashed the website graph at its first checkpoint (Session 312's finding). Both numbers are
+# derived from the serializer by ``tests/schemas/test_checkpoint_int.py``, not chosen.
+CHECKPOINT_INT_MIN = -(2**63)
+CHECKPOINT_INT_MAX = 2**64 - 1
+
+# Every ``int`` field of a v1 schema uses this, never a bare ``int``: a graph dumps these schemas
+# into its state. ``tests/schemas/test_checkpoint_int.py`` fails for an ``int`` field without it.
+CheckpointInt = Annotated[int, Field(ge=CHECKPOINT_INT_MIN, le=CHECKPOINT_INT_MAX)]
 
 CycleTime = Literal["strategic", "tactical", "operational", "continuous"]
 

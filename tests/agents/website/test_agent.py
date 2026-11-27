@@ -12,7 +12,7 @@ from model_project_constructor.agents.website._host_text import MAX_HOST_TEXT, N
 from model_project_constructor.agents.website.agent import WebsiteAgent
 from model_project_constructor.agents.website.fake_client import FakeRepoClient
 from model_project_constructor.agents.website.protocol import RepoClient
-from model_project_constructor.schemas.v1.intake import IntakeReport
+from model_project_constructor.schemas.v1.intake import IntakeReport, ValueMeasurementPlan
 from model_project_constructor.schemas.v1.repo import RepoTarget
 
 
@@ -248,6 +248,29 @@ def _with_governance(report: IntakeReport, **fields: Any) -> IntakeReport:
     )
 
 
+def _oversized(report: IntakeReport, **fields: Any) -> IntakeReport:
+    """``report`` with top-level fields replaced and NOT validated, as ``model_copy`` does."""
+    return report.model_copy(update=fields)
+
+
+#: Each of the report's four integers, set to a value no 64-bit serializer carries, by the same
+#: unvalidated ``model_copy`` a caller that altered a report after parsing it would use.
+OVERSIZED_INTEGERS: dict[str, Any] = {
+    "estimated_value.payback_months": lambda r: _oversized(
+        r,
+        estimated_value=r.estimated_value.model_copy(update={"payback_months": 10**30}),
+    ),
+    "value_measurement_plan.evaluation_horizon_months": lambda r: _oversized(
+        r,
+        value_measurement_plan=(r.value_measurement_plan or ValueMeasurementPlan()).model_copy(
+            update={"evaluation_horizon_months": 10**30}
+        ),
+    ),
+    "questions_asked": lambda r: _oversized(r, questions_asked=10**30),
+    "revision_cycles": lambda r: _oversized(r, revision_cycles=10**30),
+}
+
+
 class TestTheIntakeReportIsRevalidated:
     """``WebsiteAgent.run`` checks the report it is handed (Session 311's ruling (iii)).
 
@@ -275,6 +298,25 @@ class TestTheIntakeReportIsRevalidated:
         assert result.initial_commit_sha == ""
         assert result.files_created == []
         assert result.governance_manifest.artifacts_created == []
+        assert fake_client.projects == {}
+
+    @pytest.mark.parametrize("path", sorted(OVERSIZED_INTEGERS))
+    def test_an_integer_the_checkpoint_cannot_carry_fails_the_run_before_any_project_exists(
+        self,
+        fake_client: FakeRepoClient,
+        intake_report: IntakeReport,
+        data_report: Any,
+        repo_target: RepoTarget,
+        path: str,
+    ) -> None:
+        """Session 312's finding: ``payback_months = 10**30`` created the project, then the graph's
+        checkpoint serializer raised ``TypeError: Integer exceeds 64-bit range`` out of ``run``."""
+        altered = OVERSIZED_INTEGERS[path](intake_report)
+        result = WebsiteAgent(fake_client).run(altered, data_report, repo_target)
+
+        assert result.status == "FAILED"
+        assert result.failure_reason == f"{INVALID}{path}"
+        assert result.project_url == ""
         assert fake_client.projects == {}
 
     def test_the_host_is_not_asked_anything(
