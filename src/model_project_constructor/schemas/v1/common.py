@@ -25,13 +25,14 @@ class StrictBase(BaseModel):
 # ``JsonPlusSerializer`` packs a signed or unsigned 64-bit integer and raises
 # ``TypeError: Integer exceeds 64-bit range`` for anything else. Pydantic's ``int`` has no limit,
 # so a report whose integer was past this range validated, created the host project, and then
-# crashed the website graph at its first checkpoint (Session 312's finding). Both numbers are
-# derived from the serializer by ``tests/schemas/test_checkpoint_int.py``, not chosen.
+# crashed the website graph at its first checkpoint (Session 312's finding). Both numbers are the
+# serializer's own edges, and ``tests/schemas/test_checkpoint_int.py`` checks them against it.
 CHECKPOINT_INT_MIN = -(2**63)
 CHECKPOINT_INT_MAX = 2**64 - 1
 
 # Every ``int`` field of a v1 schema uses this, never a bare ``int``: a graph dumps these schemas
-# into its state. ``tests/schemas/test_checkpoint_int.py`` fails for an ``int`` field without it.
+# into its state. ``tests/schemas/test_checkpoint_int.py`` fails for one that does not, and lists
+# the one that is still bare (a data-agent schema, which cannot import this module).
 CheckpointInt = Annotated[int, Field(ge=CHECKPOINT_INT_MIN, le=CHECKPOINT_INT_MAX)]
 
 CycleTime = Literal["strategic", "tactical", "operational", "continuous"]

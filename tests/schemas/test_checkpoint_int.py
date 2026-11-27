@@ -5,13 +5,12 @@ checkpoint serializer (LangGraph's msgpack ``JsonPlusSerializer``) carries only 
 so a report that validated with ``payback_months = 10**30`` made the website graph raise
 ``TypeError: Integer exceeds 64-bit range`` at its first checkpoint, after the host project had
 been created (``BACKLOG.md``, *What the scaffold still gets wrong after Larkspur point (2)*,
-Session 312's finding). The schema now holds the serializer's own range. The first test derives
-that range from the serializer, so a library that changes it turns this file red instead of the
-pipeline.
+Session 312's finding). The schema now holds the serializer's own range. The first test checks the
+bounds against the serializer's edges, so a library that changes its range turns this file red
+instead of the pipeline.
 
-Every case goes through ``IntakeReport.model_validate`` on a dump, the route a report file or a
-model's reply takes, so each error is located at the report-level path the website agent's failure
-reason names.
+Most cases go through ``IntakeReport.model_validate`` on a dump of a valid report, so each error is
+located at the report-level path the website agent's failure reason names.
 """
 
 from __future__ import annotations
@@ -105,7 +104,7 @@ def test_a_value_the_serializer_cannot_carry_is_refused_at_validation(
 
 @pytest.mark.parametrize("path", PATHS)
 def test_a_report_file_with_a_huge_integer_is_refused_when_it_is_read(path: str) -> None:
-    """The route the shipped entry points take: a report file, then ``model_validate_json``."""
+    """A report file is read with ``model_validate_json``, as the website command reads one."""
     text = json.dumps(_dump_with(path, 10**30))
 
     assert str(10**30) in text
@@ -114,10 +113,42 @@ def test_a_report_file_with_a_huge_integer_is_refused_when_it_is_read(path: str)
 
 
 @pytest.mark.parametrize("path", PATHS)
-def test_a_float_that_means_a_huge_integer_is_refused_too(path: str) -> None:
-    """Pydantic reads ``1e30`` as the integer ``10**30``; the bound must apply after that."""
+def test_a_digit_string_that_means_a_huge_integer_is_refused_too(path: str) -> None:
+    """Pydantic reads the string ``"1000...0"`` as the integer ``10**30`` and the bound must apply
+    after that. (A float ``1e30`` never gets this far: pydantic refuses it for any ``int``, bound
+    or not, so it would test nothing here.)"""
     with pytest.raises(ValidationError):
-        IntakeReport.model_validate(_dump_with(path, 1e30))
+        IntakeReport.model_validate(_dump_with(path, str(10**30)))
+
+
+def _read(dump: dict[str, Any], path: str) -> Any:
+    holder: Any = dump
+    for part in path.split("."):
+        holder = holder[part]
+    return holder
+
+
+#: What pydantic's lax ``int`` coerces and what it refuses: the bound changes neither. A later edit
+#: that adds ``strict=True`` or narrows the coercion here fails these instead of passing unseen.
+COERCED = [("9", 9), (" 9 ", 9), (9.0, 9), (True, 1), (False, 0)]
+REFUSED = [9.5, "nine", [], {}]
+
+
+@pytest.mark.parametrize("path", PATHS)
+@pytest.mark.parametrize(("given", "stored"), COERCED, ids=repr)
+def test_a_value_pydantic_coerces_to_an_integer_still_is(
+    path: str, given: Any, stored: int
+) -> None:
+    report = IntakeReport.model_validate(_dump_with(path, given))
+
+    assert _read(report.model_dump(mode="json"), path) == stored
+
+
+@pytest.mark.parametrize("path", PATHS)
+@pytest.mark.parametrize("given", REFUSED, ids=repr)
+def test_a_value_pydantic_refuses_for_an_integer_still_is(path: str, given: Any) -> None:
+    with pytest.raises(ValidationError):
+        IntakeReport.model_validate(_dump_with(path, given))
 
 
 #: Integers a v1 schema still has no bound on. ``DataSourceEntry`` is defined in the data-agent
@@ -129,14 +160,40 @@ def test_a_float_that_means_a_huge_integer_is_refused_too(path: str) -> None:
 KNOWN_UNBOUNDED = {"DataSourceEntry.row_count_estimate"}
 
 
+#: JSON Schema keywords under which a field's integer can sit inside a container or a union.
+NESTED = ("anyOf", "allOf", "oneOf", "items", "prefixItems", "additionalProperties")
+
+
+def _integer_nodes(node: Any) -> list[dict[str, Any]]:
+    """Every JSON Schema node under ``node`` that is an integer a producer may choose freely.
+
+    An ``enum`` or ``const`` integer (a ``Literal[1, 2]``) is a fixed small set, so it cannot reach
+    the serializer's limit and is skipped. ``$ref`` is not followed: each definition is its own
+    owner in the caller's walk.
+    """
+    found: list[dict[str, Any]] = []
+    if not isinstance(node, dict):
+        return found
+    if node.get("type") == "integer" and "enum" not in node and "const" not in node:
+        found.append(node)
+    for keyword in NESTED:
+        child = node.get(keyword)
+        for item in child if isinstance(child, list) else [child]:
+            found.extend(_integer_nodes(item))
+    return found
+
+
 def test_every_integer_any_v1_schema_has_is_bounded() -> None:
-    """A fifth ``int`` field added to any schema the package exports needs the same bound.
+    """An ``int`` field added to any schema the package exports needs the same bound.
 
     Every v1 schema can be dumped into a graph's state, so the census reads all of them, not only
     the intake report. It reads the JSON Schema, which carries ``minimum`` and ``maximum`` for a
-    bounded integer and neither for a bare ``int``.
+    bounded integer and neither for a bare ``int``, and it looks inside lists, dicts, tuples and
+    unions, so ``list[int]`` or ``dict[str, int]`` fails it as well.
     """
-    found: dict[str, tuple[Any, Any]] = {}
+    both_ends = (CHECKPOINT_INT_MIN, CHECKPOINT_INT_MAX)
+    bounded: set[str] = set()
+    unbounded: set[str] = set()
     for name in schemas.__all__:
         model = getattr(schemas, name)
         if not (isinstance(model, type) and issubclass(model, BaseModel)):
@@ -144,11 +201,13 @@ def test_every_integer_any_v1_schema_has_is_bounded() -> None:
         schema = model.model_json_schema()
         for owner, definition in {name: schema, **schema.get("$defs", {})}.items():
             for field, prop in definition.get("properties", {}).items():
-                for branch in [prop, *prop.get("anyOf", [])]:
-                    if branch.get("type") == "integer":
-                        found[f"{owner}.{field}"] = (branch.get("minimum"), branch.get("maximum"))
+                nodes = _integer_nodes(prop)
+                if not nodes:
+                    continue
+                ends = [(node.get("minimum"), node.get("maximum")) for node in nodes]
+                (bounded if all(end == both_ends for end in ends) else unbounded).add(
+                    f"{owner}.{field}"
+                )
 
-    both_ends = (CHECKPOINT_INT_MIN, CHECKPOINT_INT_MAX)
-    bounded = {path for path, ends in found.items() if ends == both_ends}
     assert bounded == set(PATHS_BY_OWNER)
-    assert set(found) - bounded == KNOWN_UNBOUNDED
+    assert unbounded == KNOWN_UNBOUNDED
