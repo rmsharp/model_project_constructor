@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from model_project_constructor_data_agent.schemas import refuse_wide_integers
-from pydantic import AfterValidator, BaseModel, ValidationError
+from pydantic import AfterValidator, BaseModel, JsonValue, ValidationError
 
 from model_project_constructor.schemas import v1 as schemas
 from model_project_constructor.schemas.v1 import IntakeReport
@@ -137,9 +137,12 @@ def _read(dump: dict[str, Any], path: str) -> Any:
     return holder
 
 
-#: What pydantic's lax ``int`` coerces and what it refuses: the bound changes neither. A later edit
+#: What pydantic's lax ``int`` coerces and what it refuses: the bound changes neither. Only what
+#: holds across the declared range ``pydantic>=2.6`` is listed: 2.6 refuses a string with spaces
+#: around its digits (``" 9 "``) and 2.7 and later read it, which Session 316's review found at the
+#: floor, in this list as Session 315 wrote it and in its copy for the data report. A later edit
 #: that adds ``strict=True`` or narrows the coercion here fails these instead of passing unseen.
-COERCED = [("9", 9), (" 9 ", 9), (9.0, 9), (True, 1), (False, 0)]
+COERCED = [("9", 9), (9.0, 9), (True, 1), (False, 0)]
 REFUSED = [9.5, "nine", [], {}]
 
 
@@ -248,21 +251,52 @@ def _exported_models() -> list[type[BaseModel]]:
 EXEMPT_FREE_FORM = {"GovernanceManifest.model_registry_entry"}
 
 
+def _is_free_form(annotation: Any) -> bool:
+    """Whether a field typed ``annotation`` can hold an integer the JSON Schema does not show:
+    ``Any``, ``object`` or pydantic's ``JsonValue`` anywhere in the type."""
+    return any(part is Any or part is object or part is JsonValue for part in _parts(annotation))
+
+
+@pytest.mark.parametrize(
+    ("annotation", "free_form"),
+    [
+        (dict[str, Any], True),
+        (dict[str, Any] | None, True),
+        (list[dict[str, Any]], True),
+        (Any, True),
+        (object, True),
+        (JsonValue, True),
+        (dict[str, JsonValue] | None, True),
+        (int, False),
+        (str | None, False),
+        (list[str], False),
+        (dict[str, list[int]], False),
+    ],
+    ids=repr,
+)
+def test_what_the_free_form_census_calls_free_form(annotation: Any, free_form: bool) -> None:
+    """Parts of the walker no model in the tree exercises (Session 316's mutation lane): a field
+    typed ``object`` or ``JsonValue`` would pass both censuses if these did not hold."""
+    assert _is_free_form(annotation) is free_form
+
+
 def test_every_free_form_field_of_a_v1_schema_refuses_a_wide_integer() -> None:
     """A field typed ``Any`` (``dict[str, Any]`` and the like) holds an integer at any depth.
 
     The census above cannot see one: the JSON Schema says only ``"type": "object"``, with no integer
     node to read. So this one reads the annotations, of every model an exported schema holds, for
-    ``Any`` or ``object`` anywhere in the type, and requires the field to carry the data-agent
-    package's ``refuse_wide_integers`` (as the ``CheckpointDict`` alias does), which is what keeps
-    ``QualityCheck.raw_result`` and ``DataSourceEntry.extra`` from the crash Session 315 filed.
+    ``Any``, ``object`` or ``JsonValue`` anywhere in the type, and requires the field to carry the
+    data-agent package's ``refuse_wide_integers`` (as the ``CheckpointDict`` alias does), which is
+    what keeps ``QualityCheck.raw_result`` and ``DataSourceEntry.extra`` from the crash Session 315
+    filed. Its scope is the fields of ``BaseModel`` classes: a member of a stdlib dataclass or a
+    ``TypedDict`` is not read, and none exists in an exported schema (measured, Session 316).
     """
     checked: set[str] = set()
     unchecked: set[str] = set()
     for model in _exported_models():
         for name, field in model.model_fields.items():
             parts = [*_parts(field.annotation), *field.metadata]
-            if not any(part is Any or part is object for part in parts):
+            if not _is_free_form(field.annotation):
                 continue
             refuses = any(
                 isinstance(part, AfterValidator) and part.func is refuse_wide_integers

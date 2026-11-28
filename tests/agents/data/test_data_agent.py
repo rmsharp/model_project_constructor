@@ -1787,8 +1787,13 @@ def test_a_baseline_query_that_would_write_is_refused_and_the_snapshot_fails(
 # one that validated made ``WebsiteAgent.run`` create the host project and then raise out of the
 # graph's checkpoint serializer. ``execute_qc`` builds ``raw_result`` from the first five rows a
 # check returns, so it is the one place in this package that hands the model a value it did not
-# choose. SQLite, PostgreSQL, MySQL and MariaDB cannot return one (their integers are 64 bits and
-# their wider numbers are ``Decimal``), so this is a driver this package does not support.
+# choose. A SQL integer column cannot return one on the four dialects this package enforces
+# read-only on (their integers are 64 bits, and a wider number comes back as a float from SQLite and
+# a ``Decimal`` from the others), but a PostgreSQL ``json`` or ``jsonb`` value can: the driver
+# decodes it with ``json.loads``, which reads any size (Session 316's review, from the driver's
+# source, not run against a server), and so can a driver this package does not enforce anything on.
+# Such a row ends the data stage ``EXECUTION_FAILED``; recording that one check as ``ERROR`` and
+# going on is filed in ``BACKLOG.md`` as a choice.
 # ---------------------------------------------------------------------------
 
 
