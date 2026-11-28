@@ -80,6 +80,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 318 Did
+**Deliverable:** **The intake graph refuses the live-reply values its checkpoint check still misses (IN PROGRESS):** an integer of more than 4,300 digits (a live client's `json.loads` raises a plain `ValueError` before `_store` runs), a lone-surrogate string and nesting about 250 levels deep (the serializer refuses both, and `_store` reads neither), so each ends the run with `IntakeLLMError` where it now ends in the serializer's own error or a bare `ValueError`. Filed by Session 317 (`BACKLOG.md`, the Larkspur item, "Found by Session 317, not ruled"); the operator chose this area and then this item at two pickers, after an opening message of "go". The exact place and shape of each refusal is measured first. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-28
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 317 Did
 **Deliverable:** **The intake graph refuses an integer its checkpoint serializer cannot carry, in what a model's reply stores — COMPLETE: the four nodes that store a reply (`plan_next_question`, `draft_report`, `classify_governance`, `revise`) pass what they are about to store, dict keys included, through `refuse_wide_integers` and raise `IntakeLLMError`, so a reply carrying `10**30` ends the run with the intake's own error instead of `TypeError: Integer exceeds 64-bit range` out of the graph's own checkpoint.** The filed item named the draft's dicts; measured, the crash was wider (below). Four further findings are filed, not fixed. The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-28 · **Completed:** 2026-11-28 (ledger-entry time).

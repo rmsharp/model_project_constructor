@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S318
+date: 2026-11-28
+status: pending
+active_task: Make the intake graph refuse the live-reply values its checkpoint check still misses (BACKLOG.md, the Larkspur item, "Found by Session 317, not ruled"): an integer of more than 4,300 digits (a live client's json.loads raises a plain ValueError before _store runs), a lone-surrogate string and nesting about 250 levels deep, each ending the run with IntakeLLMError instead of the serializer's own error or a bare ValueError. The exact place and shape of each refusal is measured first.
+```
+
+```handoff
 session: S317
 date: 2026-11-28
 status: complete
