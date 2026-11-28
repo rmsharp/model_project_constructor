@@ -16,6 +16,7 @@ from unittest.mock import patch
 import pytest
 from model_project_constructor_data_agent import agent as agent_module
 from model_project_constructor_data_agent.llm import BaselineQuerySpec
+from model_project_constructor_data_agent.schemas import CHECKPOINT_INT_MAX
 
 from model_project_constructor.agents.data import DataAgent, LLMClient
 from model_project_constructor.agents.data.db import DBConnectionError, ReadOnlyDB
@@ -1776,3 +1777,85 @@ def test_a_baseline_query_that_would_write_is_refused_and_the_snapshot_fails(
     assert report.baseline_snapshot.value is None
     assert any("read-only gate" in c for c in report.baseline_snapshot.caveats)
     assert seeded_db.execute("SELECT COUNT(*) AS n FROM claims") == [{"n": 5}]
+
+
+# ---------------------------------------------------------------------------
+# Session 316 — a database value the website graph's checkpoint cannot carry.
+#
+# ``QualityCheck.raw_result`` and ``DataSourceEntry.extra`` refuse an integer outside
+# -2**63 .. 2**64 - 1 at any depth (``tests/data_agent_package/test_checkpoint_int.py``), because
+# one that validated made ``WebsiteAgent.run`` create the host project and then raise out of the
+# graph's checkpoint serializer. ``execute_qc`` builds ``raw_result`` from the first five rows a
+# check returns, so it is the one place in this package that hands the model a value it did not
+# choose. SQLite, PostgreSQL, MySQL and MariaDB cannot return one (their integers are 64 bits and
+# their wider numbers are ``Decimal``), so this is a driver this package does not support.
+# ---------------------------------------------------------------------------
+
+
+class _WideIntegerDB(ReadOnlyDB):
+    """A database whose every statement returns a row holding an integer past 64 bits."""
+
+    def __init__(self) -> None:
+        super().__init__("sqlite:///unused.db")
+
+    def connect(self) -> None:
+        return None
+
+    def execute(self, sql: str) -> list[dict[str, object]]:
+        return [{"n": 10**30}]
+
+
+def test_a_check_that_returns_a_wide_integer_ends_in_a_failed_report_not_an_exception(
+    sample_request: DataRequest,
+    primary_query_spec_valid: PrimaryQuerySpec,
+    qc_specs_valid: list[QualityCheckSpec],
+    summary_response: SummaryResult,
+    datasheet_response: Datasheet,
+) -> None:
+    report = _run_with(
+        _WideIntegerDB(),
+        sample_request,
+        primary_query_spec_valid,
+        qc_specs_valid,
+        summary_response,
+        datasheet_response,
+    )
+
+    # The graph raised when ``QualityCheck`` refused the row, and the agent turned that into a
+    # failed report that names the class only: no exception reaches the caller and the website
+    # agent, which refuses any report that is not ``COMPLETE``, never creates a project from it.
+    assert report.status == "EXECUTION_FAILED"
+    assert report.summary == "Data Agent run failed: graph crashed: ValidationError"
+    assert report.primary_queries == []
+    assert str(10**30) not in report.model_dump_json()
+
+
+class _EdgeIntegerDB(_WideIntegerDB):
+    """The widest integer the checkpoint carries, which the refusal must leave alone."""
+
+    def execute(self, sql: str) -> list[dict[str, object]]:
+        return [{"n": CHECKPOINT_INT_MAX}]
+
+
+def test_a_check_that_returns_the_widest_integer_the_checkpoint_carries_is_recorded(
+    sample_request: DataRequest,
+    primary_query_spec_valid: PrimaryQuerySpec,
+    qc_specs_valid: list[QualityCheckSpec],
+    summary_response: SummaryResult,
+    datasheet_response: Datasheet,
+) -> None:
+    report = _run_with(
+        _EdgeIntegerDB(),
+        sample_request,
+        primary_query_spec_valid,
+        qc_specs_valid,
+        summary_response,
+        datasheet_response,
+    )
+
+    assert report.status == "COMPLETE"
+    checks = report.primary_queries[0].quality_checks
+    assert len(checks) == 2  # a loop over nothing passes
+    for qc in checks:
+        assert qc.execution_status == "PASSED"
+        assert qc.raw_result == {"row_count": 1, "sample_rows": [{"n": CHECKPOINT_INT_MAX}]}

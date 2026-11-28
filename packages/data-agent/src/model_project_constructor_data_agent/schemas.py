@@ -20,10 +20,11 @@ orchestrator, not here.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
 class StrictBase(BaseModel):
@@ -36,6 +37,84 @@ class StrictBase(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", protected_namespaces=())
+
+
+# The widest integer the website graph's checkpoint serializer carries: LangGraph's msgpack
+# ``JsonPlusSerializer`` packs a signed or unsigned 64-bit integer and raises
+# ``TypeError: Integer exceeds 64-bit range`` for anything else. Pydantic's ``int`` has no limit and
+# a ``dict[str, Any]`` has none at any depth, so a data report that validated with ``10**30`` in one
+# made ``WebsiteAgent.run`` create the host project and then crash at its first checkpoint (found by
+# Session 315; the intake report's four fields were bounded the same way). These two numbers are
+# written twice on purpose, here and in ``model_project_constructor.schemas.v1.common``: this
+# standalone package imports nothing from the main one (see the module docstring), the cost of the
+# copy is two lines, and ``tests/data_agent_package/test_checkpoint_int.py`` pins both to the
+# serializer's own edges.
+CHECKPOINT_INT_MIN = -(2**63)
+CHECKPOINT_INT_MAX = 2**64 - 1
+
+# An ``int`` field of a report this package defines uses this, never a bare ``int``.
+CheckpointInt = Annotated[int, Field(ge=CHECKPOINT_INT_MIN, le=CHECKPOINT_INT_MAX)]
+
+# How many characters of a dict key a refusal's path shows. The path is a hint for the operator, not
+# a copy of the data.
+_PATH_KEY_WIDTH = 40
+
+
+def _key_text(key: object) -> str:
+    """``key`` as a path segment: its ``repr``, cut short, and never an exception.
+
+    A key can be any hashable, and a hostile one can make ``repr`` raise or return a megabyte.
+    """
+    try:
+        text = repr(key)
+    except Exception:  # noqa: BLE001 - a path segment must not become the error
+        text = "<unprintable key>"
+    return text if len(text) <= _PATH_KEY_WIDTH else text[: _PATH_KEY_WIDTH - 3] + "..."
+
+
+def refuse_wide_integers(value: dict[str, Any]) -> dict[str, Any]:
+    """Raise ``ValueError`` if ``value`` holds, at any depth, an integer the serializer refuses.
+
+    It reads integers and the containers that hold them (dicts, lists, tuples, sets) and nothing
+    else: a string, a float, a boolean, ``bytes`` or a date is neither refused nor changed, and the
+    dict is returned as it came. The message names where the first one is, in reading order, and how
+    many bits it has; it never prints the integer, because ``str`` of one past 4,300 digits raises
+    ``ValueError`` in CPython and would replace the refusal with a different error.
+
+    The walk is iterative, so a deeply nested value cannot exhaust the stack, and it visits each
+    container once, so a shared sub-structure (a diamond of ``2**30`` paths) or a cycle (which a
+    JSON dump refuses on its own account) cannot make it run long or forever.
+    """
+    seen: set[int] = set()
+    stack: list[tuple[str, Any]] = [("", value)]
+    while stack:
+        path, node = stack.pop()
+        if isinstance(node, int):
+            if not CHECKPOINT_INT_MIN <= node <= CHECKPOINT_INT_MAX:
+                raise ValueError(
+                    f"integer at {path or 'the top level'} has {node.bit_length()} bits, outside "
+                    f"the range the checkpoint serializer carries "
+                    f"({CHECKPOINT_INT_MIN} to {CHECKPOINT_INT_MAX})"
+                )
+            continue
+        is_mapping = isinstance(node, Mapping)
+        if not (is_mapping or isinstance(node, (list, tuple, set, frozenset))):
+            continue
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        children = (
+            [(f"{path}[{_key_text(key)}]", child) for key, child in node.items()]
+            if is_mapping
+            else [(f"{path}[{index}]", child) for index, child in enumerate(node)]
+        )
+        # Pushed in reverse so the stack pops them in reading order.
+        stack.extend(reversed(children))
+    return value
+
+
+# A ``dict[str, Any]`` field of a report this package defines uses this, never a bare one.
+CheckpointDict = Annotated[dict[str, Any], AfterValidator(refuse_wide_integers)]
 
 
 class DataGranularity(StrictBase):
@@ -74,7 +153,7 @@ class QualityCheck(StrictBase):
     expectation: str
     execution_status: Literal["PASSED", "FAILED", "ERROR", "NOT_EXECUTED"]
     result_summary: str
-    raw_result: dict[str, Any] | None = None
+    raw_result: CheckpointDict | None = None
 
 
 class Datasheet(StrictBase):
@@ -171,7 +250,7 @@ class DataSourceEntry(StrictBase):
 
     columns: list[ColumnMetadata] = Field(default_factory=list)
     primary_key_columns: list[str] = Field(default_factory=list)
-    row_count_estimate: int | None = None
+    row_count_estimate: CheckpointInt | None = None
 
     description: str | None = None
     business_domain: str | None = None
@@ -187,7 +266,7 @@ class DataSourceEntry(StrictBase):
 
     producer_id: str
 
-    extra: dict[str, Any] = Field(default_factory=dict)
+    extra: CheckpointDict = Field(default_factory=dict)
 
 
 class DataSourceInventory(StrictBase):

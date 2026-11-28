@@ -16,11 +16,14 @@ located at the report-level path the website agent's failure reason names.
 from __future__ import annotations
 
 import json
+import typing
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from pydantic import BaseModel, ValidationError
+from model_project_constructor_data_agent.schemas import refuse_wide_integers
+from pydantic import AfterValidator, BaseModel, ValidationError
 
 from model_project_constructor.schemas import v1 as schemas
 from model_project_constructor.schemas.v1 import IntakeReport
@@ -42,6 +45,12 @@ PATHS_BY_OWNER = [
     "IntakeReport.questions_asked",
     "IntakeReport.revision_cycles",
 ]
+
+#: The fifth integer any exported schema has, in the data report. ``DataSourceEntry`` is defined in
+#: the data-agent package (``packages/data-agent``), which cannot import this package's constants
+#: and holds its own copy of the bound; ``tests/data_agent_package/test_checkpoint_int.py`` tests
+#: that package's three places (this one and the two free-form dicts) and pins the copy to this one.
+DATA_REPORT_PATHS_BY_OWNER = ["DataSourceEntry.row_count_estimate"]
 
 #: Past either end of the range, by one and by a great deal.
 TOO_LOW = [CHECKPOINT_INT_MIN - 1, -(10**30)]
@@ -151,15 +160,6 @@ def test_a_value_pydantic_refuses_for_an_integer_still_is(path: str, given: Any)
         IntakeReport.model_validate(_dump_with(path, given))
 
 
-#: Integers a v1 schema still has no bound on. ``DataSourceEntry`` is defined in the data-agent
-#: package (``packages/data-agent``), which cannot import this package's constants, so bounding its
-#: ``row_count_estimate`` is its own change; filed in ``BACKLOG.md`` (Session 315). Measured: a
-#: ``DataReport`` carrying ``row_count_estimate = 10**30`` validates, and ``WebsiteAgent.run`` then
-#: raises the same ``TypeError`` after the host project exists. The test below fails when an entry
-#: here is bounded (delete it) as well as when an unbounded integer is not listed.
-KNOWN_UNBOUNDED = {"DataSourceEntry.row_count_estimate"}
-
-
 #: JSON Schema keywords under which a field's integer can sit inside a container or a union.
 NESTED = ("anyOf", "allOf", "oneOf", "items", "prefixItems", "additionalProperties")
 
@@ -209,5 +209,66 @@ def test_every_integer_any_v1_schema_has_is_bounded() -> None:
                     f"{owner}.{field}"
                 )
 
-    assert bounded == set(PATHS_BY_OWNER)
-    assert unbounded == KNOWN_UNBOUNDED
+    assert bounded == set(PATHS_BY_OWNER) | set(DATA_REPORT_PATHS_BY_OWNER)
+    assert unbounded == set()
+
+
+def _parts(annotation: Any) -> Iterator[Any]:
+    """``annotation`` and everything nested in it: type arguments and ``Annotated`` metadata."""
+    yield annotation
+    for argument in typing.get_args(annotation):
+        yield from _parts(argument)
+
+
+def _exported_models() -> list[type[BaseModel]]:
+    """Every model an exported schema is, or holds, at any depth, once each."""
+    found: dict[str, type[BaseModel]] = {}
+    pending = [getattr(schemas, name) for name in schemas.__all__]
+    while pending:
+        model = pending.pop()
+        if not (isinstance(model, type) and issubclass(model, BaseModel)):
+            continue
+        if f"{model.__module__}.{model.__qualname__}" in found:
+            continue
+        found[f"{model.__module__}.{model.__qualname__}"] = model
+        for field in model.model_fields.values():
+            pending.extend(_parts(field.annotation))
+    return sorted(found.values(), key=lambda model: model.__qualname__)
+
+
+#: Free-form fields that do not refuse a wide integer, and why none needs to. The test below fails
+#: when an entry here is made to refuse one, or stops being free-form (delete it), as well as when
+#: a free-form field is neither listed nor checked.
+#:
+#: ``GovernanceManifest.model_registry_entry`` is the website agent's own output: the agent builds
+#: it after the graph has finished (``agents/website/nodes.py``, ``build_repo_project_result``) from
+#: text, booleans and a list of text taken from the intake report
+#: (``build_model_registry_entry``), so no integer reaches it and it is in no checkpointed state.
+#: Measured in Session 316.
+EXEMPT_FREE_FORM = {"GovernanceManifest.model_registry_entry"}
+
+
+def test_every_free_form_field_of_a_v1_schema_refuses_a_wide_integer() -> None:
+    """A field typed ``Any`` (``dict[str, Any]`` and the like) holds an integer at any depth.
+
+    The census above cannot see one: the JSON Schema says only ``"type": "object"``, with no integer
+    node to read. So this one reads the annotations, of every model an exported schema holds, for
+    ``Any`` or ``object`` anywhere in the type, and requires the field to carry the data-agent
+    package's ``refuse_wide_integers`` (as the ``CheckpointDict`` alias does), which is what keeps
+    ``QualityCheck.raw_result`` and ``DataSourceEntry.extra`` from the crash Session 315 filed.
+    """
+    checked: set[str] = set()
+    unchecked: set[str] = set()
+    for model in _exported_models():
+        for name, field in model.model_fields.items():
+            parts = [*_parts(field.annotation), *field.metadata]
+            if not any(part is Any or part is object for part in parts):
+                continue
+            refuses = any(
+                isinstance(part, AfterValidator) and part.func is refuse_wide_integers
+                for part in parts
+            )
+            (checked if refuses else unchecked).add(f"{model.__qualname__}.{name}")
+
+    assert checked == {"QualityCheck.raw_result", "DataSourceEntry.extra"}
+    assert unchecked == EXEMPT_FREE_FORM
