@@ -80,6 +80,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 319 Did
+**Deliverable:** **A model's reply can no longer make the web UI call a Python function (IN PROGRESS):** `SqliteSaver` reads a node's output back with `JsonPlusSerializer`'s reviver, which imports and calls whatever function a dict shaped `{"lc": 2, "type": "constructor", "id": [...], "args": [...]}` names (found by Session 318's review, older than it; `BACKLOG.md`, the first item). The cheapest complete answer, which the operator chose at the pickers: (a) `_store` refuses such a dict at any depth, and (b) the web UI's `SqliteSaver` gets a serializer whose reviver never calls anything. The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-28
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 318 Did
 **Deliverable:** **The intake graph and both JSON parsers refuse the live-reply values Session 317's check missed — COMPLETE: a lone-surrogate string, nesting past about 250 levels and an object holding a wide integer are refused by `_store` with `IntakeLLMError` (it now asks the checkpoint serializer itself, after the integer walk); an integer of more than 4,300 digits and nesting past `json.loads`' own limit become `IntakeLLMError` (intake) and `LLMParseError` (data agent) out of `_extract_json`, instead of a bare `TypeError`, `ValueError` or `RecursionError` out of the graph.** Measured on the unfixed tree: 24 of 27 reproduction rows crashed (the other 3 were Session 317's). The review's one important finding is **not** in this change and is **not fixed**: `SqliteSaver` calls the function a model-written constructor-shaped dict names, on every page load of the web UI (filed first in `BACKLOG.md`; **start there**). The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-28 · **Completed:** 2026-11-28 (ledger-entry time).

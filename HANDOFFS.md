@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S319
+date: 2026-11-28
+status: pending
+active_task: Close the web UI's function-call hole (BACKLOG.md, the first item, found by Session 318's review): SqliteSaver's reviver calls any function a constructor-shaped dict in a node's stored output names. Do (a) _store refuses such a dict at any depth and (b) the web UI's SqliteSaver gets a serializer whose reviver calls nothing.
+```
+
+```handoff
 session: S318
 date: 2026-11-28
 status: complete
