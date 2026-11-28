@@ -4,7 +4,8 @@ Phase 3B of architecture-plan. The compiled intake graph from Phase 3A is
 reused verbatim (``build_intake_graph``); this module only adds the pieces
 that make it drivable one HTTP request at a time:
 
-* a shared ``SqliteSaver`` so interview state survives server restart,
+* a shared ``SqliteSaver`` (``InertSqliteSaver``: it never turns a stored dict back into a
+  call, see ``saver.py``) so interview state survives server restart,
 * a per-session compiled graph bound to a per-session LLM client (via a
   factory the app owns),
 * ``start_session`` / ``resume_session`` primitives that advance the graph
@@ -23,7 +24,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
 from model_project_constructor.agents.intake import (
@@ -35,6 +35,7 @@ from model_project_constructor.agents.intake import (
 )
 from model_project_constructor.agents.intake.protocol import IntakeLLMClient
 from model_project_constructor.schemas.v1.intake import IntakeReport
+from model_project_constructor.ui.intake.saver import InertSqliteSaver
 
 LLMFactory = Callable[[str], IntakeLLMClient]
 
@@ -69,7 +70,7 @@ class SessionSnapshot:
 class IntakeSessionStore:
     """Singleton session store for the intake web UI.
 
-    Owns a single ``SqliteSaver`` backed by ``db_path`` and a cache of
+    Owns a single ``InertSqliteSaver`` backed by ``db_path`` and a cache of
     per-session compiled graphs. The LLM client for a session is produced
     by ``llm_factory(session_id)``; in production this returns an
     ``AnthropicLLMClient``, in tests a ``FixtureLLMClient``.
@@ -83,7 +84,7 @@ class IntakeSessionStore:
         # connection, so we guard every call with a reentrant lock.
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._lock = threading.RLock()
-        self._saver = SqliteSaver(self._conn)
+        self._saver = InertSqliteSaver(self._conn)
         self._saver.setup()
         self._graphs: dict[str, Any] = {}
         self._llms: dict[str, IntakeLLMClient] = {}

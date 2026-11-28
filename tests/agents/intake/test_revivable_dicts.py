@@ -357,6 +357,31 @@ def test_the_walk_reads_tuples_ordered_dicts_and_other_mappings() -> None:
             nodes_module._refuse_revivable_dicts({"draft_fields": held})
 
 
+def test_the_walk_reads_the_members_of_a_set() -> None:
+    """A set cannot hold a ``dict``, but it can hold a hashable mapping (a protocol client's)."""
+
+    class Hashable(Mapping[str, Any]):
+        def __init__(self, data: dict[str, Any]) -> None:
+            self._d = data
+
+        def __getitem__(self, key: str) -> Any:
+            return self._d[key]
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(self._d)
+
+        def __len__(self) -> int:
+            return len(self._d)
+
+        def __hash__(self) -> int:
+            return 1
+
+    for held in (frozenset({Hashable(_constructor())}), {Hashable(_constructor())}):
+        with pytest.raises(ValueError, match="draft_fields holds"):
+            nodes_module._refuse_revivable_dicts({"draft_fields": held})
+    nodes_module._refuse_revivable_dicts({"draft_fields": frozenset({Hashable({"a": 1})})})
+
+
 def test_a_mapping_that_is_itself_the_poison_is_read() -> None:
     proxy = types.MappingProxyType(_constructor())
     with pytest.raises(ValueError, match="draft_fields holds"):
