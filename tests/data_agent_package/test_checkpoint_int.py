@@ -17,6 +17,7 @@ located at the report-level path a caller sees.
 
 from __future__ import annotations
 
+import enum
 import json
 from typing import Any
 
@@ -315,6 +316,55 @@ def test_the_first_integer_in_reading_order_is_the_one_named(path: str) -> None:
 
     assert "first" in message
     assert "second" not in message
+
+
+class _Wide(int):
+    """An ``int`` subclass, as a driver or a caller can hand over."""
+
+
+class _Size(enum.IntEnum):
+    HUGE = 10**30
+
+
+@pytest.mark.parametrize("path", FREE_FORM)
+@pytest.mark.parametrize("value", [_Wide(10**30), _Size.HUGE], ids=["subclass", "IntEnum"])
+def test_an_integer_subclass_is_read_as_an_integer(path: str, value: int) -> None:
+    """Pydantic dumps an ``int`` subclass as the plain integer it holds, so one holding ``10**30``
+    reaches the serializer as ``10**30``: the check reads ``isinstance``, not ``type``."""
+    with pytest.raises(ValidationError) as caught:
+        DataReport.model_validate(_put(_dump(), path, {"n": [value]}))
+
+    assert _locations(caught.value) == [path]
+
+
+@pytest.mark.parametrize("path", FREE_FORM)
+def test_a_long_key_is_cut_short_in_the_path(path: str) -> None:
+    """The path is a hint for the operator, not a copy of the data: a key of ten thousand
+    characters (a database can name a column anything) is shown as its first thirty-seven and
+    three dots."""
+    message = _refusal(path, {"k" * 10_000: 10**30})
+
+    assert "[" + repr("k" * 10_000)[:37] + "...]" in message
+    assert len(message) < 300
+
+
+@pytest.mark.parametrize("path", FREE_FORM)
+def test_a_key_whose_repr_raises_does_not_replace_the_refusal(path: str) -> None:
+    class Unprintable:
+        def __repr__(self) -> str:
+            raise RuntimeError("no repr")
+
+    message = _refusal(path, {"n": {Unprintable(): 10**30}})
+
+    assert "<unprintable key>" in message
+
+
+def test_called_on_a_bare_integer_it_names_the_top_level() -> None:
+    """The field types it guards are dicts, but the function reads any value, so a bare ``Any``
+    field could carry it too."""
+    with pytest.raises(ValueError, match="integer at the top level has 100 bits"):
+        data_schemas.refuse_wide_integers(10**30)  # type: ignore[arg-type]
+    assert data_schemas.refuse_wide_integers(5) == 5  # type: ignore[arg-type]
 
 
 # --- hostile shapes ------------------------------------------------------------------------------
