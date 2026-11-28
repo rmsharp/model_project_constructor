@@ -8,6 +8,7 @@ twice. We split plan-a-question (LLM, one-shot) from ask-user (interrupt only).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -90,6 +91,68 @@ def _why(exc: Exception) -> str:
     return f"{type(exc).__name__}: {text[:200]}"
 
 
+#: What a refusal says it found. The message never carries the dict's own content: not the function
+#: it names, the variable it reads, or what it holds.
+_ENCODING = "a dict shaped like the checkpoint library's own object encoding"
+
+
+def _is_encoded_object(node: Mapping[Any, Any]) -> bool:
+    """Whether ``node`` has the two marker keys of the checkpoint library's object encoding, with
+    the version number the library reads.
+
+    ``JsonPlusSerializer``'s JSON reader acts on ``{"lc": 2, "type": "constructor", ...}`` (it
+    imports the module ``id`` names and calls the function with the dict's own ``args`` and
+    ``kwargs``), and the ``langchain-core`` reviver behind it acts on ``{"lc": 1, ...}``:
+    ``"secret"`` reads an environment variable, ``"not_implemented"`` raises, and
+    ``"constructor"`` builds a ``langchain-core`` object or raises. They compare with ``==``, so
+    ``True``, ``1.0`` and ``2.0`` count as 1 and 2, and so they do here.
+
+    The test is on the two keys and not on the three ``type`` strings it knows today, and not on
+    ``id``: a dict with no ``id``, or a ``type`` the reader does not know, is refused as well. That
+    is deliberate over-refusal of a shape no reply has a reason to carry, and a library that adds a
+    ``type`` tomorrow cannot reopen this by doing so. ``test_revivable_dicts.py`` holds it to what
+    the installed reader acts on, over a grid of shapes, rather than to this docstring.
+    """
+    if "lc" not in node or "type" not in node:
+        return False
+    version = node["lc"]
+    return bool(version == 1 or version == 2)
+
+
+def _refuse_revivable_dicts(delta: Mapping[str, Any]) -> None:
+    """Raise ``ValueError`` if a channel of ``delta`` holds, at any depth, a dict in the checkpoint
+    library's object encoding (see ``_is_encoded_object``), naming the channel.
+
+    It reads the containers that can hold a dict (dicts and other mappings, lists, tuples, sets) and
+    nothing else, and the walk is iterative, so a fixture nested past any stack cannot make it
+    raise ``RecursionError``. It reads each container once, so a shared sub-structure (a diamond of
+    ``2**60`` paths) or a cycle cannot make it run long or forever, and it keeps what it has read
+    alive until it returns, as ``refuse_wide_integers`` does, because an ``id`` can be reused once
+    its object is freed. A dict key is not read: a key cannot be a dict.
+    """
+    for channel, value in delta.items():
+        read: dict[int, Any] = {}
+        stack: list[Any] = [value]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, Mapping):
+                if id(node) in read:
+                    continue
+                read[id(node)] = node
+                if _is_encoded_object(node):
+                    raise ValueError(
+                        f"{channel} holds {_ENCODING} (keys 'lc' and 'type'), which a saver that "
+                        "revives such dicts, as SqliteSaver does when it reads a checkpoint back, "
+                        "would turn into a call or an error"
+                    )
+                stack.extend(node.values())
+            elif isinstance(node, (list, tuple, set, frozenset)):
+                if id(node) in read:
+                    continue
+                read[id(node)] = node
+                stack.extend(node)
+
+
 def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
     """``delta``, once the checkpoint serializer is known to carry it.
 
@@ -103,14 +166,20 @@ def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
     run with ``IntakeLLMError``, the error a reply that cannot be parsed already gets, and nothing
     of the refused delta is stored.
 
-    There are two steps and the second is the rule. The first, ``refuse_wide_integers``, names an
+    There are three steps and the third is the rule. The first, ``refuse_wide_integers``, names an
     integer: where it is (dict keys included, since the live client builds each free-form dict
     with ``dict(...)``, so a reply that gives a list of pairs where an object belongs turns the
-    first of each pair into a key) and how many bits it has, never its digits. The second asks the
-    serializer itself, with the delta placed as the savers write a draft, so nothing here lists what
-    it refuses: a list is how Sessions 315 to 317 each left a place out. It is as wide as the
-    serializer's own msgpack path, an ``Enum``, dataclass, model or deque holding an integer
-    included, and its message names the node and the serializer's reason, not where.
+    first of each pair into a key) and how many bits it has, never its digits. The second,
+    ``_refuse_revivable_dicts``, is about a *read*, not a write: it names the channel that holds a
+    dict in the checkpoint library's own object encoding (``lc`` and ``type`` keys), which
+    ``SqliteSaver`` turns back into a function call, an environment read or an error when it reads
+    the checkpoint's metadata (found by Session 318's review, closed by Session 319; the web UI's
+    saver is also made inert, in ``ui/intake/saver.py``, and this step covers a caller who builds
+    the graph with a saver of their own). The third asks the serializer itself, with the delta
+    placed as the savers write a draft, so nothing here lists what it refuses: a list is how
+    Sessions 315 to 317 each left a place out. It is as wide as the serializer's own msgpack path,
+    an ``Enum``, dataclass, model or deque holding an integer included, and its message names the
+    node and the serializer's reason, not where.
 
     What it does not cover (each filed in ``BACKLOG.md``, the Larkspur item): a saver built with
     another serializer; the other consumer of the same delta, ``SqliteSaver``'s JSON dump of each
@@ -124,14 +193,19 @@ def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
     beside ormsgpack 1.10 or 1.11 the graph still crashes in the interrupt payload, which this
     cannot see); the part of a reply that is not stored (the live client keeps six draft fields and
     drops the rest); and a reply the client cannot read at all, which ``_extract_json`` refuses (an
-    integer of more than 4,300 digits, nesting past ``json.loads``' own limit). It also asks what
-    the serializer *carries*, not what its reader does with it: ``SqliteSaver`` revives a
-    constructor-shaped dict when it reads a checkpoint back, which ``_store`` accepts (predates
-    this check, filed). Found by Session 315; the intake and data *reports* were bounded by
-    Sessions 315 and 316 with ``CheckpointInt`` and ``CheckpointDict``.
+    integer of more than 4,300 digits, nesting past ``json.loads``' own limit). The third step asks
+    what the serializer *carries*, not what its reader does with it, which is why the second step
+    exists; a reader other than ``JsonPlusSerializer``'s (a saver whose reader runs something else
+    on a stored dict) is not asked about, and the data and website agents' graphs, which take a
+    ``checkpointer`` too, have no such check (filed). Found by Session 315; the intake and data
+    *reports* were bounded by Sessions 315 and 316 with ``CheckpointInt`` and ``CheckpointDict``.
     """
     try:
         refuse_wide_integers(delta, include_keys=True)
+    except ValueError as exc:
+        raise IntakeLLMError(f"{node}: {exc}") from exc
+    try:
+        _refuse_revivable_dicts(delta)
     except ValueError as exc:
         raise IntakeLLMError(f"{node}: {exc}") from exc
     try:
