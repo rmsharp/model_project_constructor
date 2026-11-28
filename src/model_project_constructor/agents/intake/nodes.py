@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import interrupt
 
 # The check lives in the standalone data-agent package, which cannot import this one (see its module
@@ -53,35 +54,78 @@ def _context(state: IntakeState) -> InterviewContext:
     )
 
 
+#: What both of the graph's savers (``MemorySaver``, and the web UI's ``SqliteSaver``) write state
+#: with, unless one is built with another; ``_store`` asks it.
+_CHECKPOINT_SERDE = JsonPlusSerializer()
+
+
+def _as_checkpointed(delta: dict[str, Any]) -> dict[str, Any]:
+    """``delta`` where the checkpoint holds it: under ``checkpoint`` and ``channel_values``.
+
+    Two containers down is measured, not read from a source: the deepest nesting either saver
+    carries inside a stored draft is two levels less than the serializer carries for the same
+    delta alone (250 against 252 on langgraph-checkpoint 2.1.2, both savers). A check that asked
+    about the bare delta would let through the two levels the checkpoint then crashes on;
+    ``test_the_check_refuses_exactly_the_nesting_the_checkpoint_would_crash_on`` measures it again
+    on whatever is installed and goes red if a release changes it.
+    """
+    return {"checkpoint": {"channel_values": delta}}
+
+
+def _why(exc: Exception) -> str:
+    """The serializer's own words for refusing: its class and message, bounded, never raising.
+
+    The serializer names the kind of refusal ("string contains surrogates", "Recursion limit
+    reached", a type it cannot pack) and not the value, so this prints no text of the reply.
+    """
+    try:
+        text = str(exc)
+    except Exception:  # noqa: BLE001 - the reason for a refusal must not become the error
+        text = "unprintable"
+    return f"{type(exc).__name__}: {text[:200]}"
+
+
 def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
-    """``delta``, once no integer in it is one the checkpoint serializer cannot carry.
+    """``delta``, once the checkpoint serializer is known to carry it.
 
-    A node's delta goes into the graph's state, and LangGraph's msgpack serializer packs only a
-    signed or unsigned 64-bit integer: it raises ``TypeError: Integer exceeds 64-bit range`` for
-    anything else, out of the graph's own checkpoint and before any schema has looked at the
-    value. A model's reply is JSON, which has no such limit, and nothing between the reply and the
-    state bounded it. The live client coerces the text fields and not the draft's three free-form
-    dicts, so a value in one of those can be wide; and it builds each with ``dict(...)``, so a
-    reply that gives a list of pairs where an object belongs turns an integer into a *key*, which
-    the serializer refuses too (the walk reads keys here, though not for the data report, whose
-    JSON dump turns them into text). ``IntakeLLMClient`` is a protocol, so a client that coerces
-    nothing (the fixture client) can put an integer in any field. Refusing here ends the run with
-    ``IntakeLLMError``, the error a reply that cannot be parsed already gets, and nothing of the
-    refused delta is stored. The message names the node and where the integer is and never prints
-    it.
+    A node's delta goes into the graph's state, and LangGraph's msgpack serializer refuses a good
+    deal that a model's reply, which is JSON, can hold: an integer outside a signed or unsigned
+    64-bit one (``TypeError: Integer exceeds 64-bit range``), a string holding a lone surrogate
+    (a JSON escape such as ``"\\ud800"`` that is not half of a pair: ``string contains
+    surrogates``), and nesting past about 250 levels (``Recursion limit reached``). It raises out
+    of the graph's own checkpoint, before any schema has looked at the value, and an eval sweep
+    that sees a ``TypeError`` aborts where it retries an ``IntakeLLMError``. Refusing here ends the
+    run with ``IntakeLLMError``, the error a reply that cannot be parsed already gets, and nothing
+    of the refused delta is stored.
 
-    Not read: an ``Enum``, dataclass, model or deque holding an integer, which no JSON reply and
-    no YAML fixture can produce; and what else the serializer refuses that is not an integer (a
-    lone-surrogate string, nesting about 250 levels deep). A reply with an integer of more than
-    4,300 digits never gets this far: the live client's ``json.loads`` raises a plain
-    ``ValueError`` first. Both are filed in ``BACKLOG.md`` (the Larkspur item). Found by Session
+    There are two steps and the second is the rule. The first, ``refuse_wide_integers``, names an
+    integer: where it is (dict keys included, since the live client builds each free-form dict
+    with ``dict(...)``, so a reply that gives a list of pairs where an object belongs turns the
+    first of each pair into a key) and how many bits it has, never its digits. The second asks the
+    serializer itself, with the delta placed as the checkpoint holds it, so nothing here lists what
+    it refuses: a list is how Sessions 315 to 317 each left a place out, and this one is exactly as
+    wide as the consumer, an ``Enum``, dataclass, model or deque holding an integer included. The
+    message names the node and the serializer's reason and cannot name where, which only the first
+    step knows.
+
+    What it does not cover: a saver built with another serializer; the part of a reply that is not
+    stored (the live client keeps six draft fields and drops the rest, so a key it never reads
+    holds nothing); and a reply the client cannot read at all, which ``_extract_json`` refuses (an
+    integer of more than 4,300 digits, nesting past ``json.loads``' own limit). Found by Session
     315; the intake and data *reports* were bounded by Sessions 315 and 316 with ``CheckpointInt``
     and ``CheckpointDict``.
     """
     try:
-        return refuse_wide_integers(delta, include_keys=True)
+        refuse_wide_integers(delta, include_keys=True)
     except ValueError as exc:
         raise IntakeLLMError(f"{node}: {exc}") from exc
+    try:
+        _CHECKPOINT_SERDE.dumps_typed(_as_checkpointed(delta))
+    except Exception as exc:  # noqa: BLE001 - whatever the serializer refuses, the saver would
+        raise IntakeLLMError(
+            f"{node}: the checkpoint serializer cannot carry this reply ({_why(exc)})"
+        ) from exc
+    return delta
 
 
 def make_nodes(llm: IntakeLLMClient) -> dict[str, Any]:

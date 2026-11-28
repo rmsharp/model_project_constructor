@@ -251,6 +251,19 @@ _UNREADABLE = "Claude returned JSON the parser cannot read ("
     [
         pytest.param("[" * 30_000 + "]" * 30_000, "RecursionError", id="nesting"),
         pytest.param(
+            'Here:\n```json\n{"a": ' + "[" * 30_000 + "]" * 30_000 + "}\n```",
+            "RecursionError",
+            id="nesting-in-a-fence",
+        ),
+        pytest.param(
+            'Here:\n```json\n{"a": ' + "1" * (sys.get_int_max_str_digits() + 1) + "}\n```",
+            "ValueError",
+            marks=pytest.mark.skipif(
+                not sys.get_int_max_str_digits(), reason="no limit on an integer's digits here"
+            ),
+            id="integer-in-a-fence",
+        ),
+        pytest.param(
             "1" * (sys.get_int_max_str_digits() + 1),
             "ValueError",
             marks=pytest.mark.skipif(
