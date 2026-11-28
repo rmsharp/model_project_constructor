@@ -49,6 +49,7 @@ a package-source import and cannot affect the decoupling guarantee.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -207,7 +208,20 @@ RAISE_CASES: list[str] = [
     "this is not json",
     "```json\nnot valid json\n```",  # fence found, body unparseable
     "",  # empty response
+    # JSON the stdlib parser cannot read although it is well formed (Session 318): nesting past its
+    # own recursion limit, and (below, where the interpreter has the limit) an integer past the
+    # limit on the digits of an integer's text. Neither is a ``json.JSONDecodeError``, so a parser
+    # that caught only that let a bare ``RecursionError`` / ``ValueError`` out of both copies.
+    "[" * 30_000 + "]" * 30_000,
+    'Here:\n```json\n{"a": ' + "[" * 30_000 + "]" * 30_000 + "}\n```",
 ]
+if sys.get_int_max_str_digits():
+    _TOO_LONG = "1" * (sys.get_int_max_str_digits() + 1)
+    RAISE_CASES += [
+        _TOO_LONG,
+        '{"a": ' + _TOO_LONG + "}",
+        'Here:\n```json\n{"a": ' + _TOO_LONG + "}\n```",  # in the fence the prose hid
+    ]
 
 
 @pytest.mark.parametrize("raw", RAISE_CASES)
@@ -227,6 +241,52 @@ def test_raise_parity(raw: str) -> None:
             seam.extract_json(raw)
         messages.append(str(exc.value))
     assert len(set(messages)) == 1, f"parser messages diverged: {messages}"
+
+
+_UNREADABLE = "Claude returned JSON the parser cannot read ("
+
+
+@pytest.mark.parametrize(
+    ("raw", "cause"),
+    [
+        pytest.param("[" * 30_000 + "]" * 30_000, "RecursionError", id="nesting"),
+        pytest.param(
+            "1" * (sys.get_int_max_str_digits() + 1),
+            "ValueError",
+            marks=pytest.mark.skipif(
+                not sys.get_int_max_str_digits(), reason="no limit on an integer's digits here"
+            ),
+            id="integer",
+        ),
+    ],
+)
+def test_unreadable_json_says_why_in_every_parser_and_keeps_the_cause(
+    raw: str, cause: str
+) -> None:
+    """The cause is what an operator needs, and it must be the *parser's* error, not a decode
+    error invented for it: the message names the class and the cause is chained, identically in
+    every registered parser, each raising its own seam error."""
+    for seam in _SEAMS:
+        with pytest.raises(seam.error_cls) as exc:
+            seam.extract_json(raw)
+        message = str(exc.value)
+        assert message.startswith(f"{_UNREADABLE}{cause}: "), f"{seam.label}: {message[:120]}"
+        assert type(exc.value.__cause__).__name__ == cause
+        assert len(message) < 600  # the reply's head is shown, bounded, never the whole reply
+
+
+def test_unreadable_json_message_parity_through_the_clients() -> None:
+    """The same, from ``_call_json`` and from ``_call_claude`` followed by the parse every data
+    agent method does next (``_call_claude`` hands back the text): a reply the parser cannot read is
+    the seam's own error with the same text in both."""
+    reply = TextBlock(text="[" * 30_000 + "]" * 30_000, type="text")
+    intake, da = _client_pair([reply])
+    with pytest.raises(IntakeLLMError) as intake_exc:
+        intake._call_json("system", "user")
+    with pytest.raises(LLMParseError) as da_exc:
+        da_client._extract_json(da._call_claude("system", "user"))
+    assert str(intake_exc.value) == str(da_exc.value)
+    assert str(intake_exc.value).startswith(f"{_UNREADABLE}RecursionError: ")
 
 
 # --- §5.3 guard-message parity -------------------------------------------

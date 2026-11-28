@@ -457,6 +457,11 @@ def _build_governance(parsed: dict[str, Any]) -> GovernanceClassification:
 
 _CODE_FENCE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?```", re.DOTALL)
 
+#: What a reply that is JSON the stdlib parser refuses to read starts with, up to the cause (the
+#: class and message of the error ``json.loads`` raised). Both ``_extract_json`` copies use this
+#: text, which ``tests/test_llm_json_parity.py`` holds identical.
+_UNREADABLE_JSON = "Claude returned JSON the parser cannot read ("
+
 
 def _extract_json(raw: str) -> Any:
     """Parse JSON from an LLM response, defensively stripping markdown fences.
@@ -469,6 +474,15 @@ def _extract_json(raw: str) -> Any:
     fail do we raise :class:`IntakeLLMError`, surfacing the bare-parse error
     since that is what the caller sees on a truly malformed response.
 
+    Well-formed JSON the parser still refuses to read is an attempt that failed too (Session
+    318): ``json.loads`` raises a plain :class:`ValueError`, not a ``JSONDecodeError``, for an
+    integer of more than ``sys.get_int_max_str_digits()`` digits (4,300 by default), and a
+    :class:`RecursionError` for nesting past its own limit; a reply holding either, which a model
+    in a repetition loop can write, used to leave this function as that bare error, so the graph
+    crashed and an eval sweep aborted where it retries an ``IntakeLLMError``. A fenced block that
+    is such JSON names its own cause, as the bare reply's does. The message shows the reply's first
+    200 characters, as it does for any reply that is not JSON.
+
     Ported from the data agent's hardened ``_extract_json`` in Session 98
     (audit finding #16). The intake copy was a stale pre-hardening version
     whose regex required the *entire* stripped response to be a fenced block
@@ -479,14 +493,22 @@ def _extract_json(raw: str) -> Any:
     stripped = raw.strip()
     try:
         return json.loads(stripped)
-    except json.JSONDecodeError as first_error:
+    except (ValueError, RecursionError) as first_error:
+        error: Exception = first_error
         match = _CODE_FENCE.search(stripped)
         if match:
             candidate = match.group(1).strip()
             try:
                 return json.loads(candidate)
-            except json.JSONDecodeError:
-                pass
+            except (ValueError, RecursionError) as fenced_error:
+                # A fenced block that is JSON the parser cannot read says why; one that is not
+                # JSON leaves the bare reply's error, as it always did.
+                if not isinstance(fenced_error, json.JSONDecodeError):
+                    error = fenced_error
+        if isinstance(error, json.JSONDecodeError):
+            raise IntakeLLMError(
+                f"Claude returned non-JSON: {error}: {stripped[:200]!r}"
+            ) from error
         raise IntakeLLMError(
-            f"Claude returned non-JSON: {first_error}: {stripped[:200]!r}"
-        ) from first_error
+            f"{_UNREADABLE_JSON}{type(error).__name__}: {error}): {stripped[:200]!r}"
+        ) from error
