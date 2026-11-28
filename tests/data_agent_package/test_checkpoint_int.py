@@ -17,6 +17,7 @@ located at the report-level path a caller sees.
 
 from __future__ import annotations
 
+import collections
 import enum
 import json
 from collections.abc import Iterator, Mapping
@@ -586,3 +587,146 @@ def test_a_data_source_entry_built_directly_is_refused_too() -> None:
             )
 
         assert _locations(caught.value) == [field]
+
+
+# --- dict keys, for a graph that stores a dict exactly as it was given ---------------------------
+#
+# The intake graph's state keeps the dicts a model's reply made (``dict(...)`` of whatever JSON
+# gave), so the serializer sees every key itself. The data report is stored as a JSON-mode dump,
+# which turns keys into text, so it does not need keys read and the option defaults to off. The
+# review of Session 317's change found the live route: a reply with a list of pairs where an object
+# belongs becomes a dict with an integer key.
+
+KEY_REFUSED = [
+    pytest.param(10**30, id="10**30"),
+    pytest.param(-(10**30), id="-10**30"),
+    pytest.param(CHECKPOINT_INT_MAX + 1, id="2**64"),
+    pytest.param(CHECKPOINT_INT_MIN - 1, id="-2**63-1"),
+    pytest.param(10**5000, id="10**5000"),
+]
+KEY_ACCEPTED = [
+    pytest.param(CHECKPOINT_INT_MIN, id="-2**63"),
+    pytest.param(CHECKPOINT_INT_MAX, id="2**64-1"),
+]
+#: The same key at the top, below a dict, below a list of dicts, below a tuple of them.
+KEY_SHAPES = [
+    pytest.param(lambda k: {k: 1}, "integer at [<key>] has ", id="top"),
+    pytest.param(lambda k: {"a": {k: 1}}, "integer at ['a'][<key>] has ", id="nested"),
+    pytest.param(
+        lambda k: {"a": [{"b": {k: 1}}]}, "integer at ['a'][0]['b'][<key>] has ", id="deep"
+    ),
+    pytest.param(lambda k: {"a": ({k: 1},)}, "integer at ['a'][0][<key>] has ", id="in-a-tuple"),
+]
+
+
+def _packs(value: Any) -> bool:
+    """Whether the serializer the graphs use writes ``value`` at all (a tuple comes back a list, so
+    ``_carries`` would call a tuple lost)."""
+    try:
+        JsonPlusSerializer().dumps_typed(value)
+    except TypeError:
+        return False
+    return True
+
+
+def _keys_message(value: Any) -> str:
+    with pytest.raises(ValueError) as caught:
+        data_schemas.refuse_wide_integers(value, include_keys=True)
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("shape, where", KEY_SHAPES)
+@pytest.mark.parametrize("key", KEY_REFUSED)
+def test_with_keys_read_a_wide_integer_key_is_refused_where_the_serializer_refuses_it(
+    key: int, shape: Any, where: str
+) -> None:
+    value = shape(key)
+    assert not _packs(value), "the premise: the serializer refuses this dict"
+    message = _keys_message(value)
+    assert message.startswith(where)
+    assert "outside the range the checkpoint serializer carries" in message
+    if key.bit_length() < 10_000:
+        assert str(abs(key)) not in message
+
+
+@pytest.mark.parametrize("shape, where", KEY_SHAPES)
+@pytest.mark.parametrize("key", KEY_ACCEPTED)
+def test_with_keys_read_the_edge_keys_are_accepted_and_the_dict_comes_back_as_it_came(
+    key: int, shape: Any, where: str
+) -> None:
+    value = shape(key)
+    assert _packs(value)
+    assert data_schemas.refuse_wide_integers(value, include_keys=True) is value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param({(1, 10**30): 1}, id="tuple key"),
+        pytest.param({(1, (2, 10**30)): 1}, id="nested tuple key"),
+        pytest.param({"a": {(10**30,): [1]}}, id="tuple key below a dict"),
+    ],
+)
+def test_with_keys_read_a_tuple_key_is_read_like_a_container(value: Any) -> None:
+    assert not _packs(value)
+    assert "<key>" in _keys_message(value)
+
+
+@pytest.mark.parametrize("kind", [collections.OrderedDict, collections.defaultdict])
+def test_with_keys_read_a_dict_subclass_has_its_keys_read_too(kind: Any) -> None:
+    """The walk reads the values of any ``Mapping``; its keys must be read the same way."""
+    value = kind()
+    value[10**30] = 1
+    assert not _packs(value)
+    assert _keys_message({"a": value}).startswith("integer at ['a'][<key>] has 100 bits")
+
+
+def test_with_keys_read_a_tuple_key_without_a_wide_integer_is_left_alone() -> None:
+    value = {(1, 2): 1, ("a", None, True): 2, 5: 3, None: 4, 1.5: 5, "s": 6}
+    assert _carries(value)
+    assert data_schemas.refuse_wide_integers(value, include_keys=True) is value
+
+
+def test_a_key_is_shown_as_a_marker_and_never_as_its_text() -> None:
+    assert _keys_message({10**30: 1}) == (
+        "integer at [<key>] has 100 bits, outside the range the checkpoint serializer carries "
+        "(-9223372036854775808 to 18446744073709551615)"
+    )
+    # Nor does the path of a wide *value* print a wide key that was read first: the key refuses.
+    assert _keys_message({"m": {10**30: 10**31}}).startswith("integer at ['m'][<key>] has 100 bits")
+
+
+def test_a_key_is_read_before_its_value_and_after_the_entries_before_it() -> None:
+    assert _keys_message({10**30: 10**31}).startswith("integer at [<key>] ")
+    assert _keys_message({"a": 10**30, 10**31: 1}).startswith("integer at ['a'] ")
+    assert _keys_message({1: 1, 10**30: 10**31}).startswith("integer at [<key>] ")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"sample_rows": [{"id": 1}, {"total": 10**30}]},
+        {"v": [1, 10**30, 10**31]},
+        {"first": [10**30], "second": 10**31},
+    ],
+)
+def test_reading_keys_does_not_change_what_a_wide_value_is_called(value: Any) -> None:
+    assert _keys_message(value) == _message(value)
+
+
+def test_by_default_a_dict_key_is_left_alone() -> None:
+    """The data report's two free-form dicts are stored as a JSON-mode dump, which turns a nested
+    key into text, and the serializer carries what is stored: reading keys there would refuse what
+    works. (A top-level key of those dicts is already refused by pydantic as not a string.)"""
+    value = {"a": {10**30: 1}}
+    assert data_schemas.refuse_wide_integers(value) is value
+
+    entry = DataSourceEntry(
+        name="n", fully_qualified_name="s.n", entity_kind="table", producer_id="p", extra=value
+    )
+    assert _carries(entry.model_dump(mode="json"))
+
+
+def test_the_option_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        data_schemas.refuse_wide_integers({"a": 1}, True)  # type: ignore[misc]

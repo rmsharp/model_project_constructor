@@ -83,7 +83,21 @@ def _path_text(trail: Any) -> str:
     return "".join(reversed(segments))
 
 
-def refuse_wide_integers(value: dict[str, Any]) -> dict[str, Any]:
+class _KeySegment:
+    """The path segment for a dict key that is itself what was read.
+
+    It shows as a fixed ``<key>`` and never as the key's text: that key can be the very integer the
+    walk refuses, and the message must not print it.
+    """
+
+    def __repr__(self) -> str:
+        return "<key>"
+
+
+_KEY = _KeySegment()
+
+
+def refuse_wide_integers(value: dict[str, Any], *, include_keys: bool = False) -> dict[str, Any]:
     """Raise ``ValueError`` if ``value`` holds, at any depth, an integer the serializer refuses.
 
     It reads integers and the containers that hold them (dicts, lists, tuples, sets) and nothing
@@ -93,6 +107,12 @@ def refuse_wide_integers(value: dict[str, Any]) -> dict[str, Any]:
     or from a database driver. The message names where the first wide integer is, in reading order,
     and how many bits it has; it never prints the integer, because ``str`` of one past 4,300 digits
     raises ``ValueError`` in CPython and would replace the refusal with a different error.
+
+    A dict key is not read unless ``include_keys`` is true. A JSON-mode dump turns every key into
+    text, so the data report's two free-form dicts, which are stored that way, need no more. A graph
+    that stores a dict exactly as it was given (the intake graph's state) hands the serializer the
+    key itself, which it refuses when the key is a wide integer, or a tuple or frozenset holding
+    one. Such a key is read before its value and shown as ``<key>``, never as its text.
 
     The walk is iterative, so a deeply nested value cannot exhaust the stack, and it reads each
     container once, so a shared sub-structure (a diamond of ``2**30`` paths) or a cycle (which a
@@ -120,10 +140,12 @@ def refuse_wide_integers(value: dict[str, Any]) -> dict[str, Any]:
         if id(node) in read:
             continue
         read[id(node)] = node
-        children = [
-            (child, (trail, key))
-            for key, child in (node.items() if is_mapping else enumerate(node))
-        ]
+        children: list[tuple[Any, Any]] = []
+        for key, child in node.items() if is_mapping else enumerate(node):
+            # A text key holds no integer, so only another kind is worth reading.
+            if include_keys and is_mapping and not isinstance(key, str):
+                children.append((key, (trail, _KEY)))
+            children.append((child, (trail, key)))
         # Pushed in reverse so the stack pops them in reading order.
         stack.extend(reversed(children))
     return value

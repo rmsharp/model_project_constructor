@@ -15,7 +15,7 @@ from langgraph.types import interrupt
 
 # The check lives in the standalone data-agent package, which cannot import this one (see its module
 # docstring); this package depends on it already, so the intake agent reads it from there instead of
-# holding a third copy of a walk that package's tests cover.
+# holding a second copy of a walk that package's tests cover.
 from model_project_constructor_data_agent.schemas import refuse_wide_integers
 
 from model_project_constructor.agents.intake.protocol import (
@@ -54,22 +54,32 @@ def _context(state: IntakeState) -> InterviewContext:
 
 
 def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
-    """``delta``, once nothing in it is an integer the checkpoint serializer cannot carry.
+    """``delta``, once no integer in it is one the checkpoint serializer cannot carry.
 
     A node's delta goes into the graph's state, and LangGraph's msgpack serializer packs only a
     signed or unsigned 64-bit integer: it raises ``TypeError: Integer exceeds 64-bit range`` for
     anything else, out of the graph's own checkpoint and before any schema has looked at the
     value. A model's reply is JSON, which has no such limit, and nothing between the reply and the
-    state bounded it: the live client coerces the text fields and not the draft's three free-form
-    dicts, and ``IntakeLLMClient`` is a protocol, so a client that coerces nothing (the fixture
-    client) can put one in any field. Refusing here ends the run with ``IntakeLLMError``, the
-    error a reply that cannot be parsed already gets, so every caller treats it as it treats any
-    bad reply, and nothing of the refused delta is stored. The message names the node and where
-    the integer is and never prints it. (Found by Session 315; the intake and data *reports* were
-    bounded by Sessions 315 and 316 with ``CheckpointInt``.)
+    state bounded it. The live client coerces the text fields and not the draft's three free-form
+    dicts, so a value in one of those can be wide; and it builds each with ``dict(...)``, so a
+    reply that gives a list of pairs where an object belongs turns an integer into a *key*, which
+    the serializer refuses too (the walk reads keys here, though not for the data report, whose
+    JSON dump turns them into text). ``IntakeLLMClient`` is a protocol, so a client that coerces
+    nothing (the fixture client) can put an integer in any field. Refusing here ends the run with
+    ``IntakeLLMError``, the error a reply that cannot be parsed already gets, and nothing of the
+    refused delta is stored. The message names the node and where the integer is and never prints
+    it.
+
+    Not read: an ``Enum``, dataclass, model or deque holding an integer, which no JSON reply and
+    no YAML fixture can produce; and what else the serializer refuses that is not an integer (a
+    lone-surrogate string, nesting about 250 levels deep). A reply with an integer of more than
+    4,300 digits never gets this far: the live client's ``json.loads`` raises a plain
+    ``ValueError`` first. Both are filed in ``BACKLOG.md`` (the Larkspur item). Found by Session
+    315; the intake and data *reports* were bounded by Sessions 315 and 316 with ``CheckpointInt``
+    and ``CheckpointDict``.
     """
     try:
-        return refuse_wide_integers(delta)
+        return refuse_wide_integers(delta, include_keys=True)
     except ValueError as exc:
         raise IntakeLLMError(f"{node}: {exc}") from exc
 
@@ -141,16 +151,20 @@ def make_nodes(llm: IntakeLLMClient) -> dict[str, Any]:
         draft = _dict_to_draft(draft_fields)
         feedback = state.get("review_response") or ""
         revised = llm.revise_report(draft, feedback)
+        # Refuse a revised draft before paying for a governance call on it.
+        draft_delta = _store({"draft_fields": _draft_to_dict(revised)}, node="revise")
         # Governance must be re-derived from the revised draft.
         gov = llm.classify_governance(revised)
-        return _store(
-            {
-                "draft_fields": _draft_to_dict(revised),
-                "governance_fields": _governance_to_dict(gov),
-                "revision_cycles": state.get("revision_cycles", 0) + 1,
-            },
-            node="revise",
-        )
+        return {
+            **draft_delta,
+            **_store(
+                {
+                    "governance_fields": _governance_to_dict(gov),
+                    "revision_cycles": state.get("revision_cycles", 0) + 1,
+                },
+                node="revise",
+            ),
+        }
 
     def finalize_node(state: IntakeState) -> dict[str, Any]:
         asked = state.get("questions_asked", 0)
