@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S316
+date: 2026-11-28
+status: pending
+active_task: Make the data report refuse an integer the checkpoint serializer cannot carry (BACKLOG.md, the item "What the scaffold still gets wrong after Larkspur point (2)", the paragraph "Found by Session 315, not ruled"): bound DataSourceEntry.row_count_estimate and check QualityCheck.raw_result and DataSourceEntry.extra recursively, in the data-agent package, so a data report carrying 10**30 is refused at validation instead of crashing WebsiteAgent.run with TypeError "Integer exceeds 64-bit range" after the host project exists. The intake graph's stored model draft is not part of it. The operator chose the area and the item at two pickers. Claim, fix, close out.
+```
+
+```handoff
 session: S315
 date: 2026-11-27
 status: complete

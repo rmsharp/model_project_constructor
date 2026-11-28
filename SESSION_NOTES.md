@@ -80,6 +80,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 316 Did
+**Deliverable:** **Make the data report refuse an integer the checkpoint serializer cannot carry: bound `DataSourceEntry.row_count_estimate` and check `QualityCheck.raw_result` and `DataSourceEntry.extra` recursively, in the data-agent package (which cannot import the main package's `CheckpointInt`), so a data report carrying `10**30` is refused at validation instead of creating the host project and then raising `TypeError: Integer exceeds 64-bit range` out of `WebsiteAgent.run`. The intake graph's stored model draft (`agents/intake/nodes.py:197`) is a different path and is not part of it.** (IN PROGRESS) The operator chose the area and then this item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-28
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 315 Did
 **Deliverable:** **Fix the `payback_months = 10**30` crash — COMPLETE: the intake report's four `int` fields (`payback_months`, `evaluation_horizon_months`, `questions_asked`, `revision_cycles`) now take only what the checkpoint serializer carries (-2**63 to 2**64 - 1), so a report that used to create the host project and then raise `TypeError: Integer exceeds 64-bit range` out of `WebsiteAgent.run` is refused at validation, and one altered after parsing fails the run before the host is asked anything.** Three more places the same crash survives were measured and filed, not fixed (below). The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-27 · **Completed:** 2026-11-27 (ledger-entry time).
