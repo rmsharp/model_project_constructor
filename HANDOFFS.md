@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S317
+date: 2026-11-28
+status: pending
+active_task: Make the intake graph refuse an integer past the checkpoint serializer's 64-bit range in the model's draft (BACKLOG.md, the Larkspur item, the paragraph "Found by Session 315; the data report's part fixed by Session 316"): raise IntakeLLMError where the draft is stored (agents/intake/nodes.py:192-200, _draft_to_dict), so a draft carrying 10**30 fails the run cleanly instead of raising TypeError out of the graph's own checkpoint.
+```
+
+```handoff
 session: S316
 date: 2026-11-28
 status: complete

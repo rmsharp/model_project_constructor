@@ -80,6 +80,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 317 Did
+**Deliverable:** **Make the intake graph refuse an integer past the checkpoint serializer's 64-bit range in the model's draft (IN PROGRESS):** the graph stores the draft as a raw dict (`_draft_to_dict`, `agents/intake/nodes.py:192-200`, `draft_fields`), so a draft carrying `10**30` crashes the graph's own checkpoint with `TypeError: Integer exceeds 64-bit range` before any schema runs; the proposed shape, which the operator accepted by choosing the item, is to raise `IntakeLLMError` where the draft is stored. The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-28
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 316 Did
 **Deliverable:** **The data report refuses an integer the checkpoint serializer cannot carry — COMPLETE: `DataSourceEntry.row_count_estimate` takes only -2**63 to 2**64 - 1, and the free-form `QualityCheck.raw_result` and `DataSourceEntry.extra` refuse such an integer at any depth, in the standalone data-agent package (which holds its own copy of the bound), so a data report carrying `10**30` is refused at validation instead of creating the host project and then raising `TypeError: Integer exceeds 64-bit range` out of `WebsiteAgent.run`.** The intake graph's stored model draft is a separate path: not touched, still filed. The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-28 · **Completed:** 2026-11-28 (ledger-entry time).
