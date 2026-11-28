@@ -21,7 +21,7 @@ fences (Session 51 live run ``run_id=run_b1_resume_live_1776570556``); it was
 only hardened in #16/#16b/#16c (Sessions 98/99/100), three sessions of
 latent-bug remediation traceable to the twins silently diverging. This test is
 the drift guard: it converts a future divergence from a latent live-LLM crash
-into a deterministic CI failure on the offending commit. It pins three things:
+into a deterministic CI failure on the offending commit. It pins three things from the plan:
 
   * §5.1 parse parity — an identical input battery (incl. the Session-51
     prose-wrapped-fence cases) parses identically in both copies;
@@ -30,7 +30,12 @@ into a deterministic CI failure on the offending commit. It pins three things:
     (ValueError) divergence is INTENTIONAL and load-bearing (plan §2.3) and is
     asserted as such, not unified;
   * §5.3 guard-message parity — the empty-content and non-``TextBlock`` guards
-    raise the same message text (modulo error class).
+    raise the same message text (modulo error class);
+
+and, since Session 318, a fourth: what each parser says about well-formed JSON the
+standard library still refuses to read (an integer past the digit limit, nesting past
+the parser's own limit): the seam's own error, one identical message, the parser's
+error chained as the cause (``test_unreadable_json_*``).
 
 The plan's §5.4 *source-identity backstop* (an AST comparison of the two parser
 bodies) was implemented and verified, then dropped: an AST-identity assertion
@@ -39,7 +44,7 @@ copy) even when behaviour is unchanged — the brittleness the plan flagged when
 it marked §5.4 optional and named behavioural parity the robust core. The
 battery above catches the drift class that actually caused bugs (the Session-51
 prose-fence crash), so the marginal detection of an AST check did not justify a
-false-failure-on-cosmetic-edit risk for a 14-line function.
+false-failure-on-cosmetic-edit risk for a function this small.
 
 The test imports the private ``_extract_json`` from both packages. That is legal
 in the test tree (``pyproject.toml`` puts both ``src`` roots on the pytest
@@ -49,7 +54,6 @@ a package-source import and cannot affect the decoupling guarantee.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -57,12 +61,14 @@ from typing import Any
 import pytest
 from anthropic.types import TextBlock
 from model_project_constructor_data_agent import anthropic_client as da_client
+from model_project_constructor_data_agent import bedrock_client as da_bedrock
 from model_project_constructor_data_agent import opencode_client as da_opencode
 from model_project_constructor_data_agent.anthropic_client import LLMParseError
 
 from model_project_constructor.agents.intake import anthropic_client as intake_client
 from model_project_constructor.agents.intake import opencode_client as intake_opencode
 from model_project_constructor.agents.intake.protocol import IntakeLLMError
+from tests.json_limits import DIGIT_LIMIT, PAST_THE_PARSER
 
 # The two parsers under test — the same private helper, one per package. The
 # whole point of this file is that ``intake_client._extract_json`` and
@@ -204,24 +210,54 @@ def test_parse_parity(raw: str, expected: Any) -> None:
 
 # --- §5.2 raise parity ---------------------------------------------------
 
-RAISE_CASES: list[str] = [
+needs_the_digit_limit = pytest.mark.skipif(
+    not DIGIT_LIMIT, reason="no limit on the digits of an integer's text here"
+)
+needs_a_parser_limit = pytest.mark.skipif(
+    PAST_THE_PARSER is None, reason="json.loads reads any nesting this interpreter can build"
+)
+_DEEP = "[" * (PAST_THE_PARSER or 0) + "]" * (PAST_THE_PARSER or 0)
+_TOO_LONG = "1" * (DIGIT_LIMIT + 1)
+
+RAISE_CASES: list[Any] = [
     "this is not json",
     "```json\nnot valid json\n```",  # fence found, body unparseable
     "",  # empty response
-    # JSON the stdlib parser cannot read although it is well formed (Session 318): nesting past its
-    # own recursion limit, and (below, where the interpreter has the limit) an integer past the
-    # limit on the digits of an integer's text. Neither is a ``json.JSONDecodeError``, so a parser
-    # that caught only that let a bare ``RecursionError`` / ``ValueError`` out of both copies.
-    "[" * 30_000 + "]" * 30_000,
-    'Here:\n```json\n{"a": ' + "[" * 30_000 + "]" * 30_000 + "}\n```",
-]
-if sys.get_int_max_str_digits():
-    _TOO_LONG = "1" * (sys.get_int_max_str_digits() + 1)
-    RAISE_CASES += [
-        _TOO_LONG,
-        '{"a": ' + _TOO_LONG + "}",
+    # JSON the stdlib parser cannot read although it is well formed (Session 318): nesting past
+    # its own recursion limit (the interpreter's: see ``tests/json_limits.py``), and an integer
+    # past the limit on the digits of an integer's text. Neither is a ``json.JSONDecodeError``, so
+    # a parser that caught only that let a bare ``RecursionError`` / ``ValueError`` out of both
+    # copies. Ids are given: pytest's own id for a string is the string.
+    pytest.param(_DEEP, marks=needs_a_parser_limit, id="deep"),
+    pytest.param(
+        'Here:\n```json\n{"a": ' + _DEEP + "}\n```",
+        marks=needs_a_parser_limit,
+        id="deep-in-a-fence",
+    ),
+    pytest.param(_TOO_LONG, marks=needs_the_digit_limit, id="long-integer"),
+    pytest.param(
+        '{"a": ' + _TOO_LONG + "}", marks=needs_the_digit_limit, id="long-integer-in-an-object"
+    ),
+    pytest.param(
         'Here:\n```json\n{"a": ' + _TOO_LONG + "}\n```",  # in the fence the prose hid
-    ]
+        marks=needs_the_digit_limit,
+        id="long-integer-in-a-fence",
+    ),
+    # The bare reply is JSON the parser cannot read and the fence after it is not JSON at all: the
+    # bare reply's own error stands.
+    pytest.param(
+        "[" + _TOO_LONG + "] ```json\nnot json\n```",
+        marks=needs_the_digit_limit,
+        id="long-integer-then-a-bad-fence",
+    ),
+    # The reply IS the JSON, and a string inside it holds a fence-shaped snippet that parses: that
+    # snippet is not the reply, and is not returned in its place.
+    pytest.param(
+        '{"t": "```{}```", "n": ' + _TOO_LONG + "}",
+        marks=needs_the_digit_limit,
+        id="long-integer-and-a-fence-shaped-string",
+    ),
+]
 
 
 @pytest.mark.parametrize("raw", RAISE_CASES)
@@ -249,50 +285,56 @@ _UNREADABLE = "Claude returned JSON the parser cannot read ("
 @pytest.mark.parametrize(
     ("raw", "cause"),
     [
-        pytest.param("[" * 30_000 + "]" * 30_000, "RecursionError", id="nesting"),
+        pytest.param(_DEEP, "RecursionError", marks=needs_a_parser_limit, id="deep"),
         pytest.param(
-            'Here:\n```json\n{"a": ' + "[" * 30_000 + "]" * 30_000 + "}\n```",
+            'Here:\n```json\n{"a": ' + _DEEP + "}\n```",
             "RecursionError",
-            id="nesting-in-a-fence",
+            marks=needs_a_parser_limit,
+            id="deep-in-a-fence",
         ),
+        pytest.param(_TOO_LONG, "ValueError", marks=needs_the_digit_limit, id="long-integer"),
         pytest.param(
-            'Here:\n```json\n{"a": ' + "1" * (sys.get_int_max_str_digits() + 1) + "}\n```",
+            'Here:\n```json\n{"a": ' + _TOO_LONG + "}\n```",
             "ValueError",
-            marks=pytest.mark.skipif(
-                not sys.get_int_max_str_digits(), reason="no limit on an integer's digits here"
-            ),
-            id="integer-in-a-fence",
-        ),
-        pytest.param(
-            "1" * (sys.get_int_max_str_digits() + 1),
-            "ValueError",
-            marks=pytest.mark.skipif(
-                not sys.get_int_max_str_digits(), reason="no limit on an integer's digits here"
-            ),
-            id="integer",
+            marks=needs_the_digit_limit,
+            id="long-integer-in-a-fence",
         ),
     ],
 )
-def test_unreadable_json_says_why_in_every_parser_and_keeps_the_cause(
-    raw: str, cause: str
-) -> None:
+def test_unreadable_json_says_why_in_every_parser_and_keeps_the_cause(raw: str, cause: str) -> None:
     """The cause is what an operator needs, and it must be the *parser's* error, not a decode
     error invented for it: the message names the class and the cause is chained, identically in
-    every registered parser, each raising its own seam error."""
+    every registered parser, each raising its own seam error. The reply's first 200 characters are
+    shown, as for any reply that is not JSON, and not one more."""
     for seam in _SEAMS:
         with pytest.raises(seam.error_cls) as exc:
             seam.extract_json(raw)
         message = str(exc.value)
         assert message.startswith(f"{_UNREADABLE}{cause}: "), f"{seam.label}: {message[:120]}"
         assert type(exc.value.__cause__).__name__ == cause
-        assert len(message) < 600  # the reply's head is shown, bounded, never the whole reply
+        head = raw.strip()[:200]
+        assert message.endswith(f"): {head!r}"), f"{seam.label}: the head is not what is shown"
 
 
+@needs_the_digit_limit
+def test_a_string_inside_unreadable_json_is_not_mistaken_for_a_fenced_reply() -> None:
+    """The reply is JSON the parser cannot read, so it is not prose around a fence, and a string
+    in it that looks like a fenced snippet must not be returned in its place (a reviewer found
+    ``{"t": "```{}```", "n": <long integer>}`` returning ``{}``). Prose that does start as prose
+    still has its fence read."""
+    raw = '{"t": "```{}```", "n": ' + _TOO_LONG + "}"
+    for seam in _SEAMS:
+        with pytest.raises(seam.error_cls):
+            seam.extract_json(raw)
+        assert seam.extract_json('prose before ```json\n{"a": 1}\n```') == {"a": 1}
+
+
+@needs_a_parser_limit
 def test_unreadable_json_message_parity_through_the_clients() -> None:
     """The same, from ``_call_json`` and from ``_call_claude`` followed by the parse every data
     agent method does next (``_call_claude`` hands back the text): a reply the parser cannot read is
     the seam's own error with the same text in both."""
-    reply = TextBlock(text="[" * 30_000 + "]" * 30_000, type="text")
+    reply = TextBlock(text=_DEEP, type="text")
     intake, da = _client_pair([reply])
     with pytest.raises(IntakeLLMError) as intake_exc:
         intake._call_json("system", "user")
@@ -300,6 +342,18 @@ def test_unreadable_json_message_parity_through_the_clients() -> None:
         da_client._extract_json(da._call_claude("system", "user"))
     assert str(intake_exc.value) == str(da_exc.value)
     assert str(intake_exc.value).startswith(f"{_UNREADABLE}RecursionError: ")
+
+
+def test_the_opencode_and_bedrock_clients_of_both_packages_use_the_one_parser() -> None:
+    """They add only a transport, so what the parsers do applies to them only while each keeps the
+    one parser of its package (``_SEAMS`` lists the rows; this makes them true)."""
+    assert intake_opencode._extract_json is intake_client._extract_json
+    # The data agent's two keep no parser at all (their ``_call_claude`` hands back text and the
+    # inherited methods parse it); one that grew a copy of its own would be the third twin.
+    assert getattr(da_opencode, "_extract_json", da_client._extract_json) is da_client._extract_json
+    assert getattr(da_bedrock, "_extract_json", da_client._extract_json) is da_client._extract_json
+    assert issubclass(da_opencode.OpenCodeLLMClient, da_client.AnthropicLLMClient)
+    assert issubclass(da_bedrock.BedrockLLMClient, da_client.AnthropicLLMClient)
 
 
 # --- §5.3 guard-message parity -------------------------------------------

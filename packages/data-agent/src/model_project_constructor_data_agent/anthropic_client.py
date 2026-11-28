@@ -552,9 +552,11 @@ def _extract_json(raw: str) -> Any:
     integer of more than ``sys.get_int_max_str_digits()`` digits (4,300 by default), and a
     :class:`RecursionError` for nesting past its own limit; a reply holding either used to leave
     this function as that bare error, which the SQL sweep does not treat as a parse failure (it
-    scores :class:`LLMParseError` a miss after a retry and aborts on anything else). A fenced
-    block that is such JSON names its own cause, as the bare reply's does. The message shows the
-    reply's first 200 characters, as it does for any reply that is not JSON.
+    scores :class:`LLMParseError` a miss after a retry, retries and then excludes transport
+    errors, and aborts on anything else). Such a reply is not searched for a fence (it is not
+    prose around one, and a string inside it could hold a fence-shaped snippet); a fenced block
+    that is such JSON names its own cause, as the bare reply's does. The message shows the reply's
+    first 200 characters, as it does for any reply that is not JSON.
 
     Tracked bug: Session 51 live-LLM run `run_id=run_b1_resume_live_1776570556`
     crashed here because the previous regex required the entire stripped
@@ -566,7 +568,11 @@ def _extract_json(raw: str) -> Any:
         return json.loads(stripped)
     except (ValueError, RecursionError) as first_error:
         error: Exception = first_error
-        match = _CODE_FENCE.search(stripped)
+        # Only a reply that is not JSON where it starts can be prose around a fence. JSON the
+        # parser refuses to read is the reply itself, and a string inside it may hold a
+        # fence-shaped snippet of its own that must not be returned in its place.
+        is_prose = isinstance(first_error, json.JSONDecodeError)
+        match = _CODE_FENCE.search(stripped) if is_prose else None
         if match:
             candidate = match.group(1).strip()
             try:

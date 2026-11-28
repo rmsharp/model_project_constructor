@@ -479,9 +479,11 @@ def _extract_json(raw: str) -> Any:
     integer of more than ``sys.get_int_max_str_digits()`` digits (4,300 by default), and a
     :class:`RecursionError` for nesting past its own limit; a reply holding either, which a model
     in a repetition loop can write, used to leave this function as that bare error, so the graph
-    crashed and an eval sweep aborted where it retries an ``IntakeLLMError``. A fenced block that
-    is such JSON names its own cause, as the bare reply's does. The message shows the reply's first
-    200 characters, as it does for any reply that is not JSON.
+    crashed and an eval sweep aborted where it retries an ``IntakeLLMError``. Such a reply is not
+    searched for a fence (it is not prose around one, and a string inside it could hold a
+    fence-shaped snippet); a fenced block that is such JSON names its own cause, as the bare
+    reply's does. The message shows the reply's first 200 characters, as it does for any reply
+    that is not JSON.
 
     Ported from the data agent's hardened ``_extract_json`` in Session 98
     (audit finding #16). The intake copy was a stale pre-hardening version
@@ -495,7 +497,11 @@ def _extract_json(raw: str) -> Any:
         return json.loads(stripped)
     except (ValueError, RecursionError) as first_error:
         error: Exception = first_error
-        match = _CODE_FENCE.search(stripped)
+        # Only a reply that is not JSON where it starts can be prose around a fence. JSON the
+        # parser refuses to read is the reply itself, and a string inside it may hold a
+        # fence-shaped snippet of its own that must not be returned in its place.
+        is_prose = isinstance(first_error, json.JSONDecodeError)
+        match = _CODE_FENCE.search(stripped) if is_prose else None
         if match:
             candidate = match.group(1).strip()
             try:
