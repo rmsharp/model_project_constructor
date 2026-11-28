@@ -25,8 +25,12 @@ layer runs the real graph, and the real live client over a faked SDK. The third 
 points that have their own handling.
 
 The walk itself (what it reads, how deep, how it fails) is tested where it lives, in
-``tests/data_agent_package/test_checkpoint_int.py``. What the check does not read, and what else
-the serializer refuses, is in ``BACKLOG.md`` (the Larkspur item) and in ``_store``'s docstring.
+``tests/data_agent_package/test_checkpoint_int.py``.
+
+Session 318: ``_store`` also asks the serializer itself, after the walk, so a lone surrogate,
+nesting past the serializer's limit and an object holding a wide integer are refused too; those
+tests are in ``test_checkpoint_refusals.py``, and what the check still does not cover is in
+``_store``'s docstring and ``BACKLOG.md`` (the Larkspur item).
 """
 
 from __future__ import annotations

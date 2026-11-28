@@ -94,4 +94,6 @@ class IntakeLLMClient(Protocol):
 
 
 class IntakeLLMError(RuntimeError):
-    """Raised by concrete LLM clients when a response cannot be parsed."""
+    """A response cannot be used: raised by concrete LLM clients when it cannot be parsed, and by
+    the graph's ``_store`` when what it holds cannot be checkpointed (an integer past 64 bits, a
+    lone surrogate, nesting past the serializer's limit). Eval sweeps retry and then exclude it."""

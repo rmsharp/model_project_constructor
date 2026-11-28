@@ -60,14 +60,19 @@ _CHECKPOINT_SERDE = JsonPlusSerializer()
 
 
 def _as_checkpointed(delta: dict[str, Any]) -> dict[str, Any]:
-    """``delta`` where the checkpoint holds it: under ``checkpoint`` and ``channel_values``.
+    """``delta`` inside an envelope of two containers, the depth the savers write a draft at.
 
-    Two containers down is measured, not read from a source: the deepest nesting either saver
-    carries inside a stored draft is two levels less than the serializer carries for the same
-    delta alone (250 against 252 on langgraph-checkpoint 2.1.2, both savers). A check that asked
-    about the bare delta would let through the two levels the checkpoint then crashes on;
-    ``test_the_check_refuses_exactly_the_nesting_the_checkpoint_would_crash_on`` measures it again
-    on whatever is installed and goes red if a release changes it.
+    Two is measured, not read from a source: the deepest nesting either saver carries inside a
+    stored draft is 250 levels, against 252 for the delta alone (langgraph-checkpoint 2.1.2,
+    ``MemorySaver`` and ``SqliteSaver`` alike). What binds is not the path the keys below name. It
+    is the pending-interrupt payload ``await_review`` builds (``interrupt({..., "draft_fields":
+    ...})``, which both savers write) and, on ``MemorySaver``, the checkpoint metadata's
+    ``writes[node]``; ``SqliteSaver.put`` of the checkpoint itself is one level shallower and does
+    not bind. The keys are labels. The figure therefore depends on the shape of that interrupt
+    payload in this file, and
+    ``test_the_check_refuses_exactly_the_nesting_the_checkpoint_would_crash_on`` measures it again,
+    per saver, on whatever is installed, and goes red when a release or an edit of ``await_review``
+    moves it.
     """
     return {"checkpoint": {"channel_values": delta}}
 
@@ -102,18 +107,28 @@ def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
     integer: where it is (dict keys included, since the live client builds each free-form dict
     with ``dict(...)``, so a reply that gives a list of pairs where an object belongs turns the
     first of each pair into a key) and how many bits it has, never its digits. The second asks the
-    serializer itself, with the delta placed as the checkpoint holds it, so nothing here lists what
-    it refuses: a list is how Sessions 315 to 317 each left a place out, and this one is exactly as
-    wide as the consumer, an ``Enum``, dataclass, model or deque holding an integer included. The
-    message names the node and the serializer's reason and cannot name where, which only the first
-    step knows.
+    serializer itself, with the delta placed as the savers write a draft, so nothing here lists what
+    it refuses: a list is how Sessions 315 to 317 each left a place out. It is as wide as the
+    serializer's own msgpack path, an ``Enum``, dataclass, model or deque holding an integer
+    included, and its message names the node and the serializer's reason, not where.
 
-    What it does not cover: a saver built with another serializer; the part of a reply that is not
-    stored (the live client keeps six draft fields and drops the rest, so a key it never reads
-    holds nothing); and a reply the client cannot read at all, which ``_extract_json`` refuses (an
-    integer of more than 4,300 digits, nesting past ``json.loads``' own limit). Found by Session
-    315; the intake and data *reports* were bounded by Sessions 315 and 316 with ``CheckpointInt``
-    and ``CheckpointDict``.
+    What it does not cover (each filed in ``BACKLOG.md``, the Larkspur item): a saver built with
+    another serializer; the other consumer of the same delta, ``SqliteSaver``'s JSON dump of each
+    write into the checkpoint's metadata, which refuses a dict key that is not text, a number, a
+    bool or ``None`` and a ``memoryview`` (a YAML fixture's date key makes one; no JSON reply
+    can); the ``question`` channel, which ``ask_user`` stores again inside its own interrupt
+    payload two levels deeper than the envelope allows, so a question that is itself nested is let
+    through up to two levels early (a YAML fixture only: the live client makes it text); an
+    installed serializer older than the one this was measured on (before langgraph-checkpoint
+    2.0.22 or ormsgpack 1.12 a lone surrogate is dropped, not refused, and with checkpoint 2.1.2
+    beside ormsgpack 1.10 or 1.11 the graph still crashes in the interrupt payload, which this
+    cannot see); the part of a reply that is not stored (the live client keeps six draft fields and
+    drops the rest); and a reply the client cannot read at all, which ``_extract_json`` refuses (an
+    integer of more than 4,300 digits, nesting past ``json.loads``' own limit). It also asks what
+    the serializer *carries*, not what its reader does with it: ``SqliteSaver`` revives a
+    constructor-shaped dict when it reads a checkpoint back, which ``_store`` accepts (predates
+    this check, filed). Found by Session 315; the intake and data *reports* were bounded by
+    Sessions 315 and 316 with ``CheckpointInt`` and ``CheckpointDict``.
     """
     try:
         refuse_wide_integers(delta, include_keys=True)

@@ -21,6 +21,13 @@ delta placed as the checkpoint holds it, rather than listing what it refuses: a 
 limits are: the differential layer measures them on the graph as installed, with the check switched
 off, and holds the check to exactly that.
 
+The lone-surrogate and nesting premises are the *installed serializer's*, and they hold on
+langgraph-checkpoint 2.0.22 or later with ormsgpack 1.12 or later (the lock). Below that it falls
+back to JSON for a lone surrogate (dropping it) and carries about a thousand levels, so nothing
+crashes and there is nothing to refuse; the tests that assume the refusal skip, with that reason,
+instead of failing (Session 318's review ran the declared minimum: 132 of them failed). The two
+limits of ``json.loads`` are the interpreter's, measured in ``tests/json_limits.py``.
+
 Layers: each node and each field of the reply it stores (against a fake client); the real graph
 with both savers the project uses; the real live client over a faked SDK; the two entry points that
 handle errors on their own. The helpers are Session 317's, imported from ``test_checkpoint_int``.
@@ -29,18 +36,19 @@ handle errors on their own. The helpers are Session 317's, imported from ``test_
 from __future__ import annotations
 
 import collections
+import contextlib
 import copy
 import dataclasses
 import enum
+import importlib.util
 import json
 import sqlite3
-import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from pydantic import BaseModel
 
 import model_project_constructor.agents.intake.nodes as nodes_module
@@ -67,17 +75,13 @@ from tests.agents.intake.test_checkpoint_int import (
     _set,
     _shape,
 )
+from tests.json_limits import DIGIT_LIMIT, PAST_THE_PARSER
 
 LONE_HIGH = "\ud800"
 LONE_LOW = "\udfff"
 #: Far past the serializer's limit (about 250 levels) and well inside what ``deepcopy`` and ``repr``
 #: take, so a test failing on it is failing on the check and not on the test's own handling.
 TOO_DEEP = 400
-#: What ``json.loads`` itself cannot read: past its own recursion limit on every supported Python
-#: (9,999 levels on 3.13.5; about 1,000 on 3.11 and 3.12).
-PAST_THE_PARSER = 30_000
-
-SURROGATES = [pytest.param(LONE_HIGH, id="high"), pytest.param(LONE_LOW, id="low")]
 
 #: Text the serializer carries, and which a check that listed surrogates by a loose rule (any code
 #: point above the BMP, anything unusual) would refuse by mistake.
@@ -95,11 +99,10 @@ REFUSAL = "the checkpoint serializer cannot carry this reply ("
 #: What a live reply's JSON that ``json.loads`` cannot read ends the run with.
 UNREADABLE = "Claude returned JSON the parser cannot read ("
 
-LIMIT = sys.get_int_max_str_digits()
-needs_the_digit_limit = pytest.mark.skipif(
-    LIMIT == 0, reason="no limit on the digits of an integer's text here (PYTHONINTMAXSTRDIGITS=0)"
-)
+LIMIT = DIGIT_LIMIT
 JUST_OVER = LIMIT + 1
+#: Text of nesting ``json.loads`` raises ``RecursionError`` for on this interpreter.
+DEEP_TEXT = "[" * (PAST_THE_PARSER or 0) + "]" * (PAST_THE_PARSER or 0)
 
 
 def nested(depth: int) -> dict[str, Any]:
@@ -107,6 +110,51 @@ def nested(depth: int) -> dict[str, Any]:
     for _ in range(depth):
         value = {"k": value}
     return value
+
+
+def _refuses(value: Any) -> bool:
+    """Whether the installed serializer *raises* on ``value``. Not whether a round trip differs:
+    where it falls back to JSON for a lone surrogate, it drops the character and nothing raises."""
+    try:
+        JsonPlusSerializer().dumps_typed(value)
+    except TypeError:
+        return True
+    return False
+
+
+REFUSES_SURROGATES = _refuses({"x": LONE_HIGH})
+REFUSES_DEPTH = _refuses(nested(TOO_DEEP))
+HAS_SQLITE = importlib.util.find_spec("langgraph.checkpoint.sqlite") is not None
+
+needs_surrogate_refusal = pytest.mark.skipif(
+    not REFUSES_SURROGATES,
+    reason="this serializer carries a lone surrogate (langgraph-checkpoint < 2.0.22 or "
+    "ormsgpack < 1.12): there is nothing to refuse",
+)
+needs_depth_refusal = pytest.mark.skipif(
+    not REFUSES_DEPTH,
+    reason=f"this serializer carries nesting {TOO_DEEP} levels deep (langgraph-checkpoint < "
+    "2.0.22, about 1,020): there is nothing to refuse",
+)
+needs_the_digit_limit = pytest.mark.skipif(
+    LIMIT == 0, reason="no limit on the digits of an integer's text here (PYTHONINTMAXSTRDIGITS=0)"
+)
+needs_a_parser_limit = pytest.mark.skipif(
+    PAST_THE_PARSER is None, reason="json.loads reads any nesting this interpreter can build"
+)
+needs_sqlite = pytest.mark.skipif(
+    not HAS_SQLITE, reason="the ui extra (langgraph-checkpoint-sqlite) is not installed"
+)
+
+SURROGATES = [
+    pytest.param(LONE_HIGH, id="high", marks=needs_surrogate_refusal),
+    pytest.param(LONE_LOW, id="low", marks=needs_surrogate_refusal),
+]
+#: What the entry-point tests put in a reply: a lone surrogate, or nesting past the serializer's.
+BAD = [
+    pytest.param(LONE_HIGH, id="surrogate", marks=needs_surrogate_refusal),
+    pytest.param(nested(TOO_DEEP), id="too-deep", marks=needs_depth_refusal),
+]
 
 
 def _contains(value: Any, wanted: Any) -> bool:
@@ -124,21 +172,30 @@ def _contains(value: Any, wanted: Any) -> bool:
     return False
 
 
-def test_the_premise_the_serializer_refuses_these_and_carries_the_valid_text() -> None:
-    """Without this, "the node refused" proves nothing about the crash, and "stored as it came"
-    proves nothing about over-refusal."""
+def test_the_premise_the_serializer_carries_the_valid_text() -> None:
+    """Without this, "stored as it came" proves nothing about over-refusal."""
     assert _carries({"x": "plain"})
-    assert not _carries({"x": LONE_HIGH})
-    assert not _carries({"x": LONE_LOW})
-    assert not _carries({"x": ["a", LONE_HIGH]})
-    assert not _carries({LONE_HIGH: "x"})
-    assert not _carries(nested(TOO_DEEP))
     assert _carries(nested(10))
     for param in VALID_TEXT:
         assert _carries({"x": param.values[0]}), param.id
     # A pair JSON escapes as two halves is one character once parsed, and that is carried.
-    assert _carries({"x": json.loads('"\\ud83d\\ude00"')})
     assert json.loads('"\\ud83d\\ude00"') == "\U0001f600"
+    assert _carries({"x": json.loads('"\\ud83d\\ude00"')})
+
+
+@needs_surrogate_refusal
+def test_the_premise_the_serializer_refuses_a_lone_surrogate_wherever_it_sits() -> None:
+    """Without this, "the node refused" proves nothing about the crash."""
+    assert _refuses({"x": LONE_HIGH})
+    assert _refuses({"x": LONE_LOW})
+    assert _refuses({"x": ["a", LONE_HIGH]})
+    assert _refuses({LONE_HIGH: "x"})
+
+
+@needs_depth_refusal
+def test_the_premise_the_serializer_refuses_nesting_past_its_limit() -> None:
+    assert _refuses(nested(TOO_DEEP))
+    assert not _refuses(nested(10))
 
 
 # --- layer 1: each node, each field of the reply it stores ---------------------------------------
@@ -176,6 +233,7 @@ def test_a_lone_surrogate_used_as_a_dict_key_is_refused_too(
     _refused(run, dataclasses.replace(good, **{name: {"outer": [{key: "x"}]}}), node)
 
 
+@needs_depth_refusal
 @pytest.mark.parametrize("node, good, run, name, annotation", CASES)
 def test_nesting_past_what_the_serializer_carries_is_refused(
     node: str, good: Any, run: Run, name: str, annotation: Any
@@ -284,6 +342,7 @@ def test_the_reason_is_bounded_and_a_message_that_cannot_print_does_not_replace_
     assert nodes_module._why(_Unprintable()) == "_Unprintable: unprintable"
 
 
+@needs_surrogate_refusal
 def test_the_refusal_names_the_node_and_the_serializers_reason_and_prints_no_text() -> None:
     reply = dataclasses.replace(_s317.GOOD_DRAFT, business_problem=LONE_HIGH)
     refusal = _refused(_s317._draft, reply, "draft_report")
@@ -312,7 +371,7 @@ class _CountingFake(_s317._Fake):
         return super().classify_governance(draft)
 
 
-@pytest.mark.parametrize("bad", [LONE_HIGH, nested(TOO_DEEP)], ids=["surrogate", "too-deep"])
+@pytest.mark.parametrize("bad", BAD)
 def test_a_refused_revised_draft_is_not_sent_for_a_governance_call(bad: Any) -> None:
     """A governance call is a billed model call; one on a draft that is about to be refused is
     wasted. Session 317 held it for an integer, and it is the same ``_store`` call."""
@@ -325,18 +384,30 @@ def test_a_refused_revised_draft_is_not_sent_for_a_governance_call(bad: Any) -> 
 
 # --- layer 2: the real graph, both savers, held to what the checkpoint really does ---------------
 
-SAVERS = ["memory", "sqlite"]
+SAVERS = ["memory", pytest.param("sqlite", marks=needs_sqlite)]
+#: The savers the unparametrized tests loop over.
+AVAILABLE_SAVERS = ["memory", *(["sqlite"] if HAS_SQLITE else [])]
 
 
-def _graph_agent(saver: str, fixture: dict[str, Any]) -> IntakeAgent:
-    """The graph as the CLI builds it (``MemorySaver``) or as the web UI does (``SqliteSaver``)."""
+@contextlib.contextmanager
+def _graph_agent(saver: str, fixture: dict[str, Any]) -> Iterator[IntakeAgent]:
+    """The graph as the CLI builds it (``MemorySaver``) or as the web UI does (``SqliteSaver``).
+    The ``ui`` extra is imported here and not at the top, so a checkout without it still collects
+    this module; the connection is closed when the run is over."""
     agent = IntakeAgent(llm=FixtureLLMClient(fixture))
+    connection: sqlite3.Connection | None = None
     if saver == "sqlite":
+        from langgraph.checkpoint.sqlite import SqliteSaver
+
         connection = sqlite3.connect(":memory:", check_same_thread=False)
         agent.graph = build_intake_graph(
             FixtureLLMClient(fixture), checkpointer=SqliteSaver(connection)
         )
-    return agent
+    try:
+        yield agent
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def _outcome(saver: str, path: Path, mutate: Callable[[dict[str, Any]], None]) -> str:
@@ -344,9 +415,9 @@ def _outcome(saver: str, path: Path, mutate: Callable[[dict[str, Any]], None]) -
     (the report failed its own validation after everything was checkpointed), or a class name."""
     fixture = copy.deepcopy(load_fixture(path))
     mutate(fixture)
-    agent = _graph_agent(saver, fixture)
     try:
-        _run(agent, fixture, None)
+        with _graph_agent(saver, fixture) as agent:
+            _run(agent, fixture, None)
     except IntakeLLMError as exc:
         return "refused" if REFUSAL in str(exc) else "schema"
     except Exception as exc:  # noqa: BLE001 - the class is what is compared
@@ -363,13 +434,15 @@ def _deep(depth: int) -> Callable[[dict[str, Any]], None]:
     return _set(["draft", "estimated_value", "x"], nested(depth))
 
 
+@needs_surrogate_refusal
+@needs_depth_refusal
 def test_the_unchecked_graph_crashes_on_nesting_and_on_a_surrogate(
     subrogation_fixture_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The oracle the differential test below leans on must itself behave: with the check off, the
     graph really does crash in the serializer, on both savers."""
     _unchecked(monkeypatch)
-    for saver in SAVERS:
+    for saver in AVAILABLE_SAVERS:
         assert _outcome(saver, subrogation_fixture_path, _deep(TOO_DEEP)) == "TypeError"
         assert (
             _outcome(
@@ -380,6 +453,7 @@ def test_the_unchecked_graph_crashes_on_nesting_and_on_a_surrogate(
         assert _outcome(saver, subrogation_fixture_path, _deep(3)) == "schema"
 
 
+@needs_depth_refusal
 @pytest.mark.parametrize("saver", SAVERS)
 def test_the_check_refuses_exactly_the_nesting_the_checkpoint_would_crash_on(
     saver: str, subrogation_fixture_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -417,6 +491,7 @@ def test_the_check_refuses_exactly_the_nesting_the_checkpoint_would_crash_on(
     }
 
 
+@needs_surrogate_refusal
 @pytest.mark.parametrize("saver", SAVERS)
 @pytest.mark.parametrize(
     "mutate",
@@ -442,19 +517,25 @@ def test_valid_text_in_a_real_field_still_goes_through_the_whole_graph(
 ) -> None:
     fixture = copy.deepcopy(load_fixture(subrogation_fixture_path))
     _set(["draft", "business_problem"], text)(fixture)
-    report = _run(_graph_agent(saver, fixture), fixture, None)
+    with _graph_agent(saver, fixture) as agent:
+        report = _run(agent, fixture, None)
     assert report.business_problem == text
 
 
+@needs_surrogate_refusal
 @pytest.mark.parametrize("saver", SAVERS)
 def test_a_refused_reply_stores_nothing_of_it(saver: str, subrogation_fixture_path: Path) -> None:
     fixture = copy.deepcopy(load_fixture(subrogation_fixture_path))
     _set(["draft", "business_problem"], LONE_HIGH)(fixture)
-    agent = _graph_agent(saver, fixture)
-    with pytest.raises(IntakeLLMError):
-        _run(agent, fixture, None)
-    config = {"configurable": {"thread_id": fixture["session_id"]}}
-    assert LONE_HIGH not in repr(agent.graph.get_state(config).values)
+    with _graph_agent(saver, fixture) as agent:
+        with pytest.raises(IntakeLLMError):
+            _run(agent, fixture, None)
+        config = {"configurable": {"thread_id": fixture["session_id"]}}
+        values = agent.graph.get_state(config).values
+    # ``repr`` escapes a lone surrogate, so looking for it there could never fail: look for the
+    # value itself, and for the draft the refused reply would have been stored as.
+    assert not _contains(values, LONE_HIGH)
+    assert "draft_fields" not in values
 
 
 # --- layer 3: the real live client, over a faked SDK ---------------------------------------------
@@ -508,48 +589,56 @@ SURROGATE_REPLIES = [
         "draft",
         lambda d, g: _draft_with(d, business_problem=LONE_HIGH),
         "draft_report",
+        marks=needs_surrogate_refusal,
         id="draft-text",
     ),
     pytest.param(
         "draft",
         lambda d, g: _draft_with(d, model_solution={"x": LONE_HIGH}),
         "draft_report",
+        marks=needs_surrogate_refusal,
         id="draft-dict-value",
     ),
     pytest.param(
         "draft",
         lambda d, g: _draft_with(d, model_solution={LONE_LOW: "x"}),
         "draft_report",
+        marks=needs_surrogate_refusal,
         id="draft-dict-key",
     ),
     pytest.param(
         "draft",
         lambda d, g: _draft_with(d, missing_fields=[LONE_LOW]),
         "draft_report",
+        marks=needs_surrogate_refusal,
         id="draft-list",
     ),
     pytest.param(
         "draft",
         lambda d, g: _draft_with(d, estimated_value={"x": nested(TOO_DEEP)}),
         "draft_report",
+        marks=needs_depth_refusal,
         id="draft-too-deep",
     ),
     pytest.param(
         "question",
         lambda d, g: {"question": LONE_HIGH, "believe_enough_info": True},
         "plan_next_question",
+        marks=needs_surrogate_refusal,
         id="question",
     ),
     pytest.param(
         "governance",
         lambda d, g: {**g, "cycle_time_rationale": LONE_HIGH},
         "classify_governance",
+        marks=needs_surrogate_refusal,
         id="governance-text",
     ),
     pytest.param(
         "governance",
         lambda d, g: {**g, "regulatory_frameworks": [LONE_HIGH]},
         "classify_governance",
+        marks=needs_surrogate_refusal,
         id="governance-list",
     ),
 ]
@@ -568,6 +657,7 @@ def test_a_live_reply_a_checkpoint_would_refuse_ends_the_run_with_the_intake_err
     str(refusal.value).encode("utf-8")
 
 
+@needs_surrogate_refusal
 def test_a_live_revised_draft_is_refused_before_a_governance_call_is_paid_for(
     subrogation_fixture_path: Path,
 ) -> None:
@@ -627,8 +717,8 @@ def test_a_live_reply_with_an_integer_past_the_parsers_limit_ends_the_run_with_t
     message = str(refusal.value)
     assert message.startswith(f"{UNREADABLE}ValueError: "), message
     assert str(LIMIT) in message
-    # The reply's head is shown, as for any reply that is not JSON, and it is bounded.
-    assert len(message) < 600
+    # The reply's first 200 characters are shown, as for any reply that is not JSON, and not more.
+    assert message.endswith(f"): {reply.strip()[:200]!r}")
     assert isinstance(refusal.value.__cause__, ValueError)
 
 
@@ -645,22 +735,18 @@ def test_an_integer_at_the_parsers_limit_still_parses_and_is_refused_by_the_walk
     assert "bits, outside the range the checkpoint serializer carries" in str(refusal.value)
 
 
+@needs_a_parser_limit
 @pytest.mark.parametrize("fenced", [False, True], ids=["bare", "fenced"])
 def test_a_live_reply_nested_past_what_the_parser_reads_ends_the_run_with_the_intake_error(
     subrogation_fixture_path: Path, fenced: bool
 ) -> None:
-    deep = (
-        '{"business_problem": "b", "estimated_value": '
-        + "[" * PAST_THE_PARSER
-        + "]" * PAST_THE_PARSER
-        + "}"
-    )
+    deep = '{"business_problem": "b", "estimated_value": ' + DEEP_TEXT + "}"
     reply = f"Sure:\n```json\n{deep}\n```" if fenced else deep
     with pytest.raises(IntakeLLMError) as refusal:
         _live(_replies(subrogation_fixture_path, draft=reply))
     message = str(refusal.value)
     assert message.startswith(f"{UNREADABLE}RecursionError: "), message
-    assert len(message) < 600
+    assert message.endswith(f"): {reply.strip()[:200]!r}")
     assert isinstance(refusal.value.__cause__, RecursionError)
 
 
@@ -692,6 +778,15 @@ def test_the_error_names_the_block_that_could_not_be_read() -> None:
     assert str(bare.value).startswith(f"{UNREADABLE}ValueError: ")
 
 
+@needs_the_digit_limit
+def test_a_string_inside_unreadable_json_is_not_returned_as_if_it_were_a_fenced_reply() -> None:
+    """The reply is JSON the parser cannot read; a fence-shaped snippet in one of its strings is
+    not the reply (a reviewer found ``{"t": "```{}```", "n": <long integer>}`` returning ``{}``)."""
+    with pytest.raises(IntakeLLMError) as refusal:
+        intake_client._extract_json('{"t": "```{}```", "n": ' + "1" * JUST_OVER + "}")
+    assert str(refusal.value).startswith(f"{UNREADABLE}ValueError: ")
+
+
 def test_the_other_live_clients_read_replies_with_the_same_parser() -> None:
     """The ``opencode`` and Bedrock clients add only a transport, so the rule above covers them
     only while they keep the one parser and the one ``_call_json``."""
@@ -699,9 +794,10 @@ def test_the_other_live_clients_read_replies_with_the_same_parser() -> None:
     assert intake_bedrock.BedrockLLMClient._call_json is intake_client.AnthropicLLMClient._call_json
 
 
+@needs_a_parser_limit
 def test_the_opencode_client_turns_an_unreadable_answer_into_the_intake_error() -> None:
     client = intake_opencode.OpenCodeLLMClient.__new__(intake_opencode.OpenCodeLLMClient)
-    client._run = lambda system, user: "[" * PAST_THE_PARSER + "]" * PAST_THE_PARSER  # type: ignore[method-assign]
+    client._run = lambda system, user: DEEP_TEXT  # type: ignore[method-assign]
     with pytest.raises(IntakeLLMError):
         client._call_json("system", "user")
 
@@ -730,7 +826,8 @@ class _FaultyWith(_s317._Faulty):
         return dataclasses.replace(result, estimated_value={"x": self.bad})
 
 
-@pytest.mark.parametrize("bad", [LONE_HIGH, nested(TOO_DEEP)], ids=["surrogate", "too-deep"])
+@needs_sqlite
+@pytest.mark.parametrize("bad", BAD)
 @pytest.mark.parametrize(
     "method, at",
     [
@@ -752,6 +849,7 @@ def test_the_session_store_leaves_a_refused_reply_as_it_leaves_any_other_bad_one
     """The web UI's session after the failed node is whatever an ``IntakeLLMError`` for any other
     reason leaves at that node (filed in ``BACKLOG.md``); this holds only that the new refusals
     leave the same, and no longer end in the serializer's ``TypeError``."""
+    pytest.importorskip("fastapi", reason="the ui extra is not installed")
     monkeypatch.setattr(_FaultyWith, "bad", bad)
     monkeypatch.setattr(_s317, "_Faulty", _FaultyWith)
     fixture = copy.deepcopy(load_fixture(subrogation_fixture_path))
@@ -765,7 +863,7 @@ def test_the_session_store_leaves_a_refused_reply_as_it_leaves_any_other_bad_one
     assert "TypeError" not in repr(refused)
 
 
-@pytest.mark.parametrize("bad", [LONE_HIGH, nested(TOO_DEEP)], ids=["surrogate", "too-deep"])
+@pytest.mark.parametrize("bad", BAD)
 def test_the_pipeline_script_turns_the_refusal_into_a_failed_intake_report(
     subrogation_fixture_path: Path,
     tmp_path: Path,
