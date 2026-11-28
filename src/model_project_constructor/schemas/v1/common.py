@@ -31,8 +31,10 @@ CHECKPOINT_INT_MIN = -(2**63)
 CHECKPOINT_INT_MAX = 2**64 - 1
 
 # Every ``int`` field of a v1 schema uses this, never a bare ``int``: a graph dumps these schemas
-# into its state. ``tests/schemas/test_checkpoint_int.py`` fails for one that does not, and lists
-# the one that is still bare (a data-agent schema, which cannot import this module).
+# into its state. ``tests/schemas/test_checkpoint_int.py`` fails for one that does not; the one
+# schema defined elsewhere (``DataSourceEntry``, in the data-agent package, which cannot import this
+# module) holds its own copy of the bound, which ``tests/data_agent_package/test_checkpoint_int.py``
+# pins to this one.
 CheckpointInt = Annotated[int, Field(ge=CHECKPOINT_INT_MIN, le=CHECKPOINT_INT_MAX)]
 
 CycleTime = Literal["strategic", "tactical", "operational", "continuous"]

@@ -72,42 +72,58 @@ def _key_text(key: object) -> str:
     return text if len(text) <= _PATH_KEY_WIDTH else text[: _PATH_KEY_WIDTH - 3] + "..."
 
 
+def _path_text(trail: Any) -> str:
+    """The path a ``trail`` spells: linked ``(parent, key_or_index)`` pairs, innermost first, joined
+    outermost first. A key shows as its ``repr`` and an index, being an integer, as itself. Only a
+    refusal reads a trail, so the walk spends nothing on paths."""
+    segments: list[str] = []
+    while trail is not None:
+        trail, key = trail
+        segments.append(f"[{_key_text(key)}]")
+    return "".join(reversed(segments))
+
+
 def refuse_wide_integers(value: dict[str, Any]) -> dict[str, Any]:
     """Raise ``ValueError`` if ``value`` holds, at any depth, an integer the serializer refuses.
 
     It reads integers and the containers that hold them (dicts, lists, tuples, sets) and nothing
     else: a string, a float, a boolean, ``bytes`` or a date is neither refused nor changed, and the
-    dict is returned as it came. The message names where the first one is, in reading order, and how
-    many bits it has; it never prints the integer, because ``str`` of one past 4,300 digits raises
-    ``ValueError`` in CPython and would replace the refusal with a different error.
+    dict is returned as it came. An object that only becomes an integer when pydantic dumps it (an
+    ``Enum`` member, a dataclass, a model, a generator) is not read either; none can come from JSON
+    or from a database driver. The message names where the first wide integer is, in reading order,
+    and how many bits it has; it never prints the integer, because ``str`` of one past 4,300 digits
+    raises ``ValueError`` in CPython and would replace the refusal with a different error.
 
-    The walk is iterative, so a deeply nested value cannot exhaust the stack, and it visits each
+    The walk is iterative, so a deeply nested value cannot exhaust the stack, and it reads each
     container once, so a shared sub-structure (a diamond of ``2**30`` paths) or a cycle (which a
-    JSON dump refuses on its own account) cannot make it run long or forever.
+    JSON dump refuses on its own account) cannot make it run long or forever. It keeps every
+    container it has read alive until it returns: an ``id`` can be reused once its object is freed,
+    and a mapping that builds its values afresh on every ``items()`` would otherwise have a later
+    container skipped as one already read. Each node costs a constant, however deep, because the
+    path is built only when a refusal needs it.
     """
-    seen: set[int] = set()
-    stack: list[tuple[str, Any]] = [("", value)]
+    read: dict[int, Any] = {}
+    stack: list[tuple[Any, Any]] = [(value, None)]
     while stack:
-        path, node = stack.pop()
+        node, trail = stack.pop()
         if isinstance(node, int):
             if not CHECKPOINT_INT_MIN <= node <= CHECKPOINT_INT_MAX:
                 raise ValueError(
-                    f"integer at {path or 'the top level'} has {node.bit_length()} bits, outside "
-                    f"the range the checkpoint serializer carries "
-                    f"({CHECKPOINT_INT_MIN} to {CHECKPOINT_INT_MAX})"
+                    f"integer at {_path_text(trail) or 'the top level'} has "
+                    f"{node.bit_length()} bits, outside the range the checkpoint serializer "
+                    f"carries ({CHECKPOINT_INT_MIN} to {CHECKPOINT_INT_MAX})"
                 )
             continue
         is_mapping = isinstance(node, Mapping)
         if not (is_mapping or isinstance(node, (list, tuple, set, frozenset))):
             continue
-        if id(node) in seen:
+        if id(node) in read:
             continue
-        seen.add(id(node))
-        children = (
-            [(f"{path}[{_key_text(key)}]", child) for key, child in node.items()]
-            if is_mapping
-            else [(f"{path}[{index}]", child) for index, child in enumerate(node)]
-        )
+        read[id(node)] = node
+        children = [
+            (child, (trail, key))
+            for key, child in (node.items() if is_mapping else enumerate(node))
+        ]
         # Pushed in reverse so the stack pops them in reading order.
         stack.extend(reversed(children))
     return value
