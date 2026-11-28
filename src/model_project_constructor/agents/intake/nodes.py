@@ -13,6 +13,11 @@ from typing import Any
 
 from langgraph.types import interrupt
 
+# The check lives in the standalone data-agent package, which cannot import this one (see its module
+# docstring); this package depends on it already, so the intake agent reads it from there instead of
+# holding a third copy of a walk that package's tests cover.
+from model_project_constructor_data_agent.schemas import refuse_wide_integers
+
 from model_project_constructor.agents.intake.protocol import (
     DraftReportResult,
     GovernanceClassification,
@@ -48,15 +53,39 @@ def _context(state: IntakeState) -> InterviewContext:
     )
 
 
+def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
+    """``delta``, once nothing in it is an integer the checkpoint serializer cannot carry.
+
+    A node's delta goes into the graph's state, and LangGraph's msgpack serializer packs only a
+    signed or unsigned 64-bit integer: it raises ``TypeError: Integer exceeds 64-bit range`` for
+    anything else, out of the graph's own checkpoint and before any schema has looked at the
+    value. A model's reply is JSON, which has no such limit, and nothing between the reply and the
+    state bounded it: the live client coerces the text fields and not the draft's three free-form
+    dicts, and ``IntakeLLMClient`` is a protocol, so a client that coerces nothing (the fixture
+    client) can put one in any field. Refusing here ends the run with ``IntakeLLMError``, the
+    error a reply that cannot be parsed already gets, so every caller treats it as it treats any
+    bad reply, and nothing of the refused delta is stored. The message names the node and where
+    the integer is and never prints it. (Found by Session 315; the intake and data *reports* were
+    bounded by Sessions 315 and 316 with ``CheckpointInt``.)
+    """
+    try:
+        return refuse_wide_integers(delta)
+    except ValueError as exc:
+        raise IntakeLLMError(f"{node}: {exc}") from exc
+
+
 def make_nodes(llm: IntakeLLMClient) -> dict[str, Any]:
     """Build the callable nodes bound to a given LLM client."""
 
     def plan_next_question(state: IntakeState) -> dict[str, Any]:
         result = llm.next_question(_context(state))
-        return {
-            "pending_question": result.question,
-            "believe_enough_info": result.believe_enough_info,
-        }
+        return _store(
+            {
+                "pending_question": result.question,
+                "believe_enough_info": result.believe_enough_info,
+            },
+            node="plan_next_question",
+        )
 
     def ask_user(state: IntakeState) -> dict[str, Any]:
         question = state.get("pending_question") or ""
@@ -85,13 +114,13 @@ def make_nodes(llm: IntakeLLMClient) -> dict[str, Any]:
 
     def draft_report_node(state: IntakeState) -> dict[str, Any]:
         draft = llm.draft_report(_context(state))
-        return {"draft_fields": _draft_to_dict(draft)}
+        return _store({"draft_fields": _draft_to_dict(draft)}, node="draft_report")
 
     def classify_governance_node(state: IntakeState) -> dict[str, Any]:
         draft_fields = state.get("draft_fields") or {}
         draft = _dict_to_draft(draft_fields)
         gov = llm.classify_governance(draft)
-        return {"governance_fields": _governance_to_dict(gov)}
+        return _store({"governance_fields": _governance_to_dict(gov)}, node="classify_governance")
 
     def await_review(state: IntakeState) -> dict[str, Any]:
         response = interrupt(
@@ -114,11 +143,14 @@ def make_nodes(llm: IntakeLLMClient) -> dict[str, Any]:
         revised = llm.revise_report(draft, feedback)
         # Governance must be re-derived from the revised draft.
         gov = llm.classify_governance(revised)
-        return {
-            "draft_fields": _draft_to_dict(revised),
-            "governance_fields": _governance_to_dict(gov),
-            "revision_cycles": state.get("revision_cycles", 0) + 1,
-        }
+        return _store(
+            {
+                "draft_fields": _draft_to_dict(revised),
+                "governance_fields": _governance_to_dict(gov),
+                "revision_cycles": state.get("revision_cycles", 0) + 1,
+            },
+            node="revise",
+        )
 
     def finalize_node(state: IntakeState) -> dict[str, Any]:
         asked = state.get("questions_asked", 0)
