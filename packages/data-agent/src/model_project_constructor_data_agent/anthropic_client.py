@@ -677,12 +677,12 @@ def _dump_qc_status(
 
 #: A fenced block, searched for in a reply that is not JSON where it starts. The pattern says
 #: nothing about the whitespace around the block, on purpose: ``_extract_json`` strips what the
-#: group captured, and a ``\s*`` before the lazy ``(.*?)`` (and a ``\n?`` after it) made the search
-#: take time proportional to the *square* of a whitespace run that followed a fence that never
-#: closed (8,000 characters: 0.38 s; 100,000: about a minute; Session 324). Keep the group the only
-#: thing that can consume the text between the fences. The intake agent's twin has the same
-#: pattern, and ``tests/test_code_fence_is_linear.py`` holds both to the time and to the old
-#: answers.
+#: group captured. A ``\s*`` before the lazy ``(.*?)`` made the search take time proportional to
+#: the *square* of a whitespace run that was followed by text and by no closing fence (the reply
+#: is stripped first, so a run at its very end never mattered; 8,000 characters: 0.38 s; 100,000:
+#: 59 s; Session 324); the ``\n?`` after the group did nothing either. Keep the group the only
+#: thing that can consume the text between the fences. The intake agent's twin has the same pattern,
+#: and ``tests/test_code_fence_is_linear.py`` holds both to the time and to the old answers.
 _CODE_FENCE = re.compile(r"```(?:json)?(.*?)```", re.DOTALL)
 
 #: What a reply that is JSON the stdlib parser refuses to read starts with, up to the cause (the

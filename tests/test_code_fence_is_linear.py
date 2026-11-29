@@ -6,12 +6,16 @@ Both ``_extract_json`` copies (the intake agent's and the data agent's, delibera
     ```(?:json)?\\s*\\n?(.*?)\\n?```
 
 whose greedy ``\\s*`` and lazy ``(.*?)`` both consume whitespace. Given an opening fence, a long run
-of whitespace and no closing fence, the engine tried every length of the run for ``\\s*`` and, for
-each, scanned the rest of the reply for a closing fence: time grew with the *square* of the run
-(8,000 characters took 0.38 s here, each doubling four times as long, about a minute at 100,000).
-Every builder of both clients reads its reply through that search, no sweep has a per-call timeout,
-and a model in a repetition loop writes whitespace by the thousand: one reply could hold a run for
-minutes (``BACKLOG.md``, Larkspur (vi), found by Session 321's review, fixed in Session 324).
+of whitespace, text after the run that is not whitespace, and no closing fence, the engine tried
+every length of the run for ``\\s*`` and, for each, scanned the rest of the reply for a closing
+fence: time grew with the *square* of the run (8,000 characters took 0.38 s here, each doubling four
+times as long, 59 s at 100,000). A run at the very end of a reply never mattered, because
+``_extract_json`` strips the reply before it searches. Every builder of both clients reads its
+reply through that search and no sweep has a per-call timeout. A reply that stopped at
+``max_tokens`` is refused before the search, and how long a run a model writes before a normal stop
+is not measured here (the OpenCode route has no such cap), so the claim is only that one reply
+could hold a run for minutes (``BACKLOG.md``, Larkspur (vi), found by Session 321's review, fixed
+in Session 324).
 
 The fix leaves out ``\\s*\\n?`` and the closing ``\\n?``, which did nothing: both callers
 ``strip()`` what the group captured, and ``str.strip`` and the pattern's ``\\s`` agree on what
@@ -20,7 +24,9 @@ whitespace is (checked over every code point of Python 3.13.5: the same 29).
 This module pins three things, over BOTH copies:
 
 * **time** — a reply of 100,000 characters that opens a fence it never closes is read inside a few
-  seconds (the old pattern needed about a minute), whatever the whitespace is made of;
+  seconds (the old pattern needed about a minute), whatever the whitespace is made of, down to a
+  run of any ONE of the 29 whitespace code points; and the ``strip()`` that comes first, which
+  is why a run at the very end was never slow, is pinned too;
 * **result** — the old pattern, kept below as the oracle, and the new one agree on every string of
   a large grid and of a seeded random corpus, through the whole ``_extract_json`` (the value, or
   the error's class and message), and a handful of fence shapes are pinned by value, not only by
@@ -37,6 +43,7 @@ import json
 import random
 import re
 import signal
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -97,12 +104,15 @@ def _deadline(seconds: int) -> Iterator[None]:
         raise TimeoutError(f"took longer than {seconds} seconds")
 
     previous = signal.signal(signal.SIGALRM, stop)
-    signal.alarm(seconds)
+    outer = signal.alarm(seconds)  # the seconds an enclosing deadline had left, or 0
+    started = time.monotonic()
     try:
         yield
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, previous)
+        if outer:  # the enclosing deadline goes on counting from where it stood
+            signal.alarm(max(1, outer - int(time.monotonic() - started)))
 
 
 @pytest.fixture(autouse=True)
@@ -130,8 +140,16 @@ def _outcome(module: ModuleType, raw: str) -> tuple[Any, ...]:
     """What ``module._extract_json(raw)`` does, as a value two runs can be compared by."""
     try:
         return ("value", module._extract_json(raw))
+    except TimeoutError:  # the deadline's, not an outcome of the parser
+        raise
     except Exception as exc:
         return ("raised", type(exc).__name__, str(exc))
+
+
+def _seconds(call: Callable[[], Any]) -> float:
+    start = time.perf_counter()
+    call()
+    return time.perf_counter() - start
 
 
 # --- time ---------------------------------------------------------------------------------------
@@ -174,6 +192,57 @@ def test_a_fence_that_is_never_closed_is_read_in_linear_time(twin: _Twin, shape:
     assert str(exc.value).startswith("Claude returned non-JSON: ")
 
 
+#: Every code point ``str.isspace`` calls whitespace: 29 on each of the Pythons checked (3.11 to
+#: 3.15, Unicode 14 to 17). A pattern that skips a CLASS of them (``[ ]*``, ``[\x0b\x0c]*``) is
+#: quadratic on a run of those alone, and no run of mixed characters shows it.
+WHITESPACE = [chr(code) for code in range(sys.maxunicode + 1) if chr(code).isspace()]
+WHITESPACE_IDS = [f"U+{ord(char):04X}" for char in WHITESPACE]
+
+
+@pytest.mark.parametrize("twin", TWINS, ids=TWIN_IDS)
+@pytest.mark.parametrize("char", WHITESPACE, ids=WHITESPACE_IDS)
+def test_a_run_of_any_one_whitespace_character_is_read_in_linear_time(
+    twin: _Twin, char: str
+) -> None:
+    raw = "```" + char * RUN + "{"
+    with _deadline(LIMIT):
+        start = time.perf_counter()
+        with pytest.raises(twin.error_cls):
+            twin.module._extract_json(raw)
+        elapsed = time.perf_counter() - start
+    assert elapsed < LIMIT, (
+        f"{twin.name}: {WHITESPACE_IDS[WHITESPACE.index(char)]}: {elapsed:.1f} s"
+    )
+
+
+@pytest.mark.parametrize("twin", TWINS, ids=TWIN_IDS)
+def test_every_whitespace_character_is_stripped_from_a_bare_and_from_a_fenced_body(
+    twin: _Twin,
+) -> None:
+    """The claim the fix rests on, by value: the characters the old pattern's ``\\s*`` skipped are
+    the ones ``strip()`` removes, for the reply (``stripped = raw.strip()``, before the search) and
+    for what the group captures. ``json.loads`` itself skips only four of the 29."""
+    assert len(WHITESPACE) >= 29
+    for char in WHITESPACE:
+        assert twin.module._extract_json(char + '{"a": 1}' + char) == {"a": 1}, repr(char)
+        fenced = "```json" + char + '{"a": 1}' + char + "```"
+        assert twin.module._extract_json(fenced) == {"a": 1}, repr(char)
+
+
+@pytest.mark.parametrize("twin", TWINS, ids=TWIN_IDS)
+def test_a_run_at_the_very_end_of_a_reply_is_stripped_before_the_search(twin: _Twin) -> None:
+    """Why the filing's description of the trigger was incomplete: the reply is stripped first, so
+    a fence followed by a run and nothing else was never slow, even under the OLD pattern. This
+    holds that, and with it the line (``stripped = raw.strip()``) the premise rests on."""
+    raw = "```json" + " " * RUN
+    with _pattern(twin.module, OLD_PATTERN), _deadline(LIMIT):
+        start = time.perf_counter()
+        with pytest.raises(twin.error_cls):
+            twin.module._extract_json(raw)
+        elapsed = time.perf_counter() - start
+    assert elapsed < LIMIT, f"{twin.name}: {elapsed:.1f} s"
+
+
 @pytest.mark.parametrize("twin", TWINS, ids=TWIN_IDS)
 @pytest.mark.parametrize("gap", [" ", "\n", " \n", "\r\n", "\t"], ids=repr)
 def test_a_fence_around_json_with_long_gaps_is_read_in_linear_time(twin: _Twin, gap: str) -> None:
@@ -191,7 +260,10 @@ def test_a_fence_around_json_with_long_gaps_is_read_in_linear_time(twin: _Twin, 
 
 @pytest.mark.parametrize("twin", TWINS, ids=TWIN_IDS)
 def test_a_reply_that_is_all_backticks_is_read_in_linear_time(twin: _Twin) -> None:
-    """Overlapping starts: a long run of backticks has a start at every position."""
+    """A long run of backticks has a start at every position. On the shipped pattern the leftmost
+    start matches at once (any later fence closes it), so this passes on the old pattern too: it
+    pins that such a reply never becomes a slow path. Session 324's review found no mutant that
+    only this test catches."""
     raw = "`" * RUN
     with _deadline(LIMIT):
         start = time.perf_counter()
@@ -204,16 +276,16 @@ def test_a_reply_that_is_all_backticks_is_read_in_linear_time(twin: _Twin) -> No
 @pytest.mark.parametrize("twin", TWINS, ids=TWIN_IDS)
 def test_the_old_pattern_is_what_this_module_says_it_was(twin: _Twin) -> None:
     """The oracle below is only worth anything if it is slow where the docstring says: at 3,000
-    characters it takes a few tens of milliseconds, the new pattern well under one, and both say
-    "no match". (A quarter of the size of the run the time tests use, so this one is cheap.)"""
+    characters (3% of ``RUN``, so this one is cheap) it takes a few tens of milliseconds, the new
+    pattern well under one, and both say "no match". The fast side is the best of 25 reads: a
+    stall can only make a read slower, and one stall in a single 26-microsecond read is the only
+    way this ratio, about 2,000 undisturbed, could fall under 10."""
     raw = "```" + " " * 3_000
-    start = time.perf_counter()
     assert OLD_PATTERN.search(raw) is None
-    old = time.perf_counter() - start
-    start = time.perf_counter()
     assert twin.module._CODE_FENCE.search(raw) is None
-    new = time.perf_counter() - start
-    assert old > 10 * new, f"the oracle is not slower: old {old:.4f} s, new {new:.4f} s"
+    old = _seconds(lambda: OLD_PATTERN.search(raw))
+    new = min(_seconds(lambda: twin.module._CODE_FENCE.search(raw)) for _ in range(25))
+    assert old > 10 * new, f"the oracle is not slower: old {old:.4f} s, new {new:.6f} s"
 
 
 # --- result: the same value, or the same error, as before -----------------------------------------
@@ -321,11 +393,17 @@ def test_fence_shapes_that_were_read_are_still_read(twin: _Twin, raw: str, expec
 
 
 #: Replies whose fence is found and does not hold JSON, or that hold none: the error is the bare
-#: reply's, before and after. The label is case-sensitive and takes no space, so ``JSON`` and
-#: `` json`` are part of the body, which is then not JSON.
+#: reply's, before and after. The label is exactly ``json``, in lower case and with no space, so
+#: ``JSON``, `` json``, ``jsonc``, ``json5``, ``js`` and ``python`` are part of the body, which is
+#: then not JSON; and only a run of three backticks is a fence, not ``~~~``.
 NOT_FENCES = [
     '```JSON\n{"a": 1}\n```',
     '``` json\n{"a": 1}\n```',
+    '```jsonc\n{"a": 1}\n```',
+    '```json5\n{"a": 1}\n```',
+    '```js\n{"a": 1}\n```',
+    '```python\n{"a": 1}\n```',
+    '~~~json\n{"a": 1}\n~~~',
     '````json\n{"a": 1}\n```',
     '```json\n{"a": 1}\n``',
     '``json\n{"a": 1}\n```',
@@ -344,6 +422,20 @@ def test_replies_that_hold_no_readable_block_still_end_as_the_seams_error(
     with _pattern(twin.module, OLD_PATTERN), pytest.raises(twin.error_cls) as old:
         twin.module._extract_json(raw)
     assert str(exc.value) == str(old.value)
+
+
+# --- the helper -----------------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="no SIGALRM on this platform")
+def test_a_deadline_inside_a_deadline_leaves_the_outer_one_armed() -> None:
+    """The first version cancelled the enclosing timer when an inner block ended, so the autouse
+    minute held only until the first inner deadline (found by Session 324's review)."""
+    with _deadline(30):
+        with _deadline(2):
+            pass
+        remaining = signal.alarm(0)
+    assert 0 < remaining <= 30, remaining
 
 
 # --- the clients ----------------------------------------------------------------------------------
