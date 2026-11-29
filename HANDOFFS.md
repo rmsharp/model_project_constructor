@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S320
+date: 2026-11-28
+status: pending
+active_task: Make a model reply of the wrong shape end as IntakeLLMError (BACKLOG.md, the Larkspur family item, "Found by Sessions 317 and 318, not ruled"): _build_draft and _build_governance in agents/intake/nodes.py let a bare TypeError or ValueError out for "model_solution": "text", null, a number or a list of non-text. Wrap each coercion so it raises IntakeLLMError.
+```
+
+```handoff
 session: S319
 date: 2026-11-28
 status: complete
