@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S321
+date: 2026-11-29
+status: pending
+active_task: Make the data agent's builders end a model reply of the wrong shape as LLMParseError (BACKLOG.md, "A bare KeyError from a well-formed-but-wrong-keyed model response aborts the whole sweep", widened by Session 320): packages/data-agent/src/model_project_constructor_data_agent/anthropic_client.py:203-215 and from :401 raise a bare KeyError or TypeError; wrap each coercion in the wheel's own helper, tests in tests/data_agent_package/test_anthropic_client.py.
+```
+
+```handoff
 session: S320
 date: 2026-11-28
 status: complete
