@@ -179,8 +179,8 @@ def _reviver_acts_on_the_shapes() -> bool:
 REVIVES = _reviver_acts_on_the_shapes()
 needs_a_reviver = pytest.mark.skipif(
     not REVIVES,
-    reason="the installed JsonPlusSerializer does not revive a constructor-shaped dict (a newer "
-    "langgraph-checkpoint): there is nothing for the check to refuse",
+    reason="the installed JsonPlusSerializer does not call a function a constructor-shaped dict "
+    "(lc 2) names (a newer langgraph-checkpoint): the tests that assume it does skip",
 )
 
 
@@ -438,9 +438,187 @@ def test_the_walk_checks_before_the_serializer_is_asked() -> None:
     assert SHAPE in str(refusal.value)
 
 
+class _Gen(Mapping[str, Any]):
+    """A mapping with one key whose value is built afresh by ``make`` on every read, so nothing
+    keeps it alive for the walk: CPython can then hand the address of a container it has finished
+    with to a later one."""
+
+    def __init__(self, make: Callable[[], Any]) -> None:
+        self._make = make
+
+    def __getitem__(self, key: str) -> Any:
+        return self._make()
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(["k"])
+
+    def __len__(self) -> int:
+        return 1
+
+
+def _fresh_dicts() -> dict[str, Any]:
+    """``Gen`` -> a fresh dict holding a ``Gen`` -> a fresh poison dict."""
+    inner = _Gen(_constructor)
+    return {"draft_fields": {"c": _Gen(lambda: {"n": inner})}}
+
+
+def _fresh_lists() -> dict[str, Any]:
+    """``Gen`` -> a fresh list holding a ``Gen`` -> a fresh list holding the poison dict."""
+    inner = _Gen(lambda: [_constructor()])
+    return {"draft_fields": {"c": _Gen(lambda: [inner])}}
+
+
+@pytest.mark.parametrize("structure", [_fresh_dicts, _fresh_lists])
+def test_a_container_built_afresh_is_not_skipped_because_an_address_was_reused(
+    structure: Callable[[], dict[str, Any]],
+) -> None:
+    """The walk keeps every container it has read, as ``refuse_wide_integers`` does: without that
+    a freed container's address is reused by a later one, which is skipped as already read and the
+    poison dict in it passes (Session 319's review: 200 of 200 trials). Each branch of the walk
+    (a mapping, a sequence) keeps its own, so each has its own structure."""
+    for _ in range(200):
+        with pytest.raises(ValueError, match="draft_fields holds"):
+            nodes_module._refuse_revivable_dicts(structure())
+
+
+class _FreshDict(dict[str, Any]):
+    """A real ``dict`` (the serializer carries its stored content) whose ``values()`` hands out
+    shallow copies."""
+
+    def values(self) -> Any:  # type: ignore[override]
+        return [{**v} for v in super().values()]
+
+
+def test_the_same_through_store_with_a_dict_the_serializer_still_carries() -> None:
+    for _ in range(200):
+        outer = _FreshDict(n={"m": _FreshDict(k=_constructor())})
+        with pytest.raises(IntakeLLMError) as refusal:
+            nodes_module._store({"draft_fields": {"c": outer}}, node="n")
+        assert SHAPE in str(refusal.value)
+
+
+@pytest.mark.parametrize("size", [2, 3, 7])
+@pytest.mark.parametrize("where", ["first", "middle", "last"])
+@pytest.mark.parametrize("kind", ["list", "tuple"])
+def test_a_poison_dict_anywhere_in_a_sequence_is_found(kind: str, where: str, size: int) -> None:
+    """Every test used to put it first, last or alone; a walk reading only the ends passes those."""
+    items: list[Any] = [{"plain": i} for i in range(size)]
+    items[{"first": 0, "middle": size // 2, "last": size - 1}[where]] = _constructor()
+    held: Any = items if kind == "list" else tuple(items)
+    with pytest.raises(ValueError, match="draft_fields holds"):
+        nodes_module._refuse_revivable_dicts({"draft_fields": held})
+
+
+def test_a_set_and_another_mapping_reachable_only_through_a_dict_are_read() -> None:
+    class Hashable(Mapping[str, Any]):
+        def __init__(self, data: dict[str, Any]) -> None:
+            self._d = data
+
+        def __getitem__(self, key: str) -> Any:
+            return self._d[key]
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(self._d)
+
+        def __len__(self) -> int:
+            return len(self._d)
+
+        def __hash__(self) -> int:
+            return 1
+
+    for held in (
+        {"a": frozenset({Hashable(_constructor())})},
+        {"a": types.MappingProxyType({"b": _constructor()})},
+        {"a": {"b": {Hashable(_constructor())}}},
+    ):
+        with pytest.raises(ValueError, match="draft_fields holds"):
+            nodes_module._refuse_revivable_dicts({"draft_fields": held})
+
+
+def test_the_whole_refusal_is_pinned_and_carries_nothing_of_the_dict() -> None:
+    with pytest.raises(IntakeLLMError) as refusal:
+        nodes_module._store(
+            {"draft_fields": {"x": [_constructor(args=["SECRET-ARG"], kwargs={"k": "SECRET-KW"})]}},
+            node="draft_report",
+        )
+    assert str(refusal.value) == (
+        f"draft_report: draft_fields holds {SHAPE} (keys 'lc' and 'type'), which a saver that "
+        "revives such dicts, as SqliteSaver does when it reads a checkpoint back, would turn "
+        "into a call or an error"
+    )
+    assert isinstance(refusal.value.__cause__, ValueError)
+
+
+# --- a key the writer rewrites ----------------------------------------------------------------
+#
+# The checkpoint's JSON writer ends in ``.encode("utf-8", "ignore")``, which drops a lone surrogate,
+# so a key written as ``"l\ud800c"`` is stored as ``lc`` and the reader acts on it. On ormsgpack
+# 1.12 (the lock) the serializer refuses a surrogate anywhere and the reply never gets that far; on
+# 1.10 and 1.11, which the declared range allows, ``dumps_typed`` falls back to JSON for it, so the
+# reply is stored and read back with the key rewritten (found by Session 319's review: the canary
+# ran 4 times on the stock ``SqliteSaver`` and 2 on ``MemorySaver``). The check reads a key as the
+# writer will have left it.
+
+SURROGATE_KEYS: list[Any] = [
+    pytest.param({"l\ud800c": 2, "type": "constructor", "id": CANARY_ID}, id="in-lc"),
+    pytest.param({"lc": 2, "ty\udfffpe": "constructor", "id": CANARY_ID}, id="in-type"),
+    pytest.param({"\ud800lc": True, "\udc00type": "secret", "id": [SECRET_NAME]}, id="in-both"),
+]
+
+
+class _JsonFallback:
+    """A serializer that, like ormsgpack 1.10's, hands a surrogate to the JSON writer."""
+
+    def dumps_typed(self, value: Any) -> Any:
+        return "json", JsonPlusSerializer().dumps(value)
+
+
+@pytest.mark.parametrize("shape", SURROGATE_KEYS)
+def test_the_premise_the_writer_rewrites_the_key_and_the_reader_then_acts(
+    shape: dict[str, Any],
+) -> None:
+    """Without this, "refused" proves nothing about the hole: the dict as written and read back
+    through the library's own JSON writer and reader is acted on, though it as given is not."""
+    serializer = JsonPlusSerializer()
+    assert not _acts(shape)  # the reader leaves the dict as given alone: its key is not 'lc'
+    CALLS.clear()
+    got = serializer.loads(serializer.dumps(shape))
+    assert CALLS or got != shape
+
+
+@pytest.mark.parametrize("shape", SURROGATE_KEYS)
+def test_a_key_with_a_lone_surrogate_is_read_as_the_writer_will_leave_it(
+    shape: dict[str, Any],
+) -> None:
+    with pytest.raises(ValueError, match="draft_fields holds"):
+        nodes_module._refuse_revivable_dicts({"draft_fields": {"x": [shape]}})
+
+
+@pytest.mark.parametrize("shape", SURROGATE_KEYS)
+def test_it_is_refused_by_this_check_where_the_serializer_would_carry_it(
+    shape: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a serializer that falls back to JSON (ormsgpack 1.10, 1.11), the third step passes it,
+    so only this step stands between the reply and the checkpoint."""
+    monkeypatch.setattr(nodes_module, "_CHECKPOINT_SERDE", _JsonFallback())
+    with pytest.raises(IntakeLLMError) as refusal:
+        nodes_module._store({"draft_fields": {"x": [shape]}}, node="n")
+    assert SHAPE in str(refusal.value)
+
+
+def test_a_surrogate_in_a_key_that_is_not_one_of_the_two_is_not_refused_by_this_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(nodes_module, "_CHECKPOINT_SERDE", _JsonFallback())
+    benign = {"l\ud800d": 2, "type": "constructor", "note": "\ud800"}
+    assert nodes_module._store({"draft_fields": benign}, node="n")["draft_fields"] is benign
+
+
 # --- layer 3: the grid, held to the installed reviver ------------------------------------------
 
-LC_VALUES: list[Any] = [1, 2, 0, 3, -1, True, False, 1.0, 2.0, 2.5, "1", "2", None, [2], {"x": 2}]
+LC_VALUES: list[Any] = [
+    1, 2, 0, 3, -1, True, False, 1.0, 1.5, 2.0, 2.5, "1", "2", None, [2], {"x": 2},
+]  # fmt: skip
 TYPE_VALUES: list[Any] = [
     "constructor",
     "secret",
@@ -456,7 +634,10 @@ IDS: list[Any] = [
     CANARY_ID,
     [SECRET_NAME],
     ["a", "b"],
-    ["os", "system"],
+    # Only things that are harmless to call with these arguments: the reader calls what an ``lc``
+    # 2 ``id`` names (``math.sqrt("x", content="x")`` raises and is swallowed); ``os.system`` is
+    # never named here, because the grid runs through the real, executing reader.
+    ["math", "sqrt"],
     ["langchain", "schema", "messages", "AIMessage"],
 ]
 
@@ -480,7 +661,7 @@ def _is_refused(shape: dict[str, Any]) -> bool:
 
 @needs_a_reviver
 def test_everything_the_installed_reader_acts_on_is_refused() -> None:
-    """The check is not a list of triggers. It is held, over a grid of 720 shapes, to what the
+    """The check is not a list of triggers. It is held, over a grid of shapes, to what the
     installed reader does, so a trigger a newer library adds turns this red rather than passing
     quietly. Where it fails, the failure prints the shapes."""
     acting = [s for s in _grid() if _acts(s)]

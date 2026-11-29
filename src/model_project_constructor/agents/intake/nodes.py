@@ -96,6 +96,20 @@ def _why(exc: Exception) -> str:
 _ENCODING = "a dict shaped like the checkpoint library's own object encoding"
 
 
+def _key_as_written(key: Any) -> Any:
+    """``key`` as the checkpoint's JSON writer will have left it.
+
+    ``JsonPlusSerializer.dumps`` ends in ``.encode("utf-8", "ignore")``, which drops a lone
+    surrogate, so a key given as ``"l\\ud800c"`` is stored as ``"lc"`` and read back as the marker.
+    ormsgpack 1.12 (the lock) refuses a surrogate in a key before that, but 1.10 and 1.11, which
+    the declared range allows, fall back to JSON for it (found by Session 319's review). Only a
+    key that is not ASCII can differ, so the common key is not touched.
+    """
+    if isinstance(key, str) and not key.isascii():
+        return key.encode("utf-8", "ignore").decode("utf-8")
+    return key
+
+
 def _is_encoded_object(node: Mapping[Any, Any]) -> bool:
     """Whether ``node`` has the two marker keys of the checkpoint library's object encoding, with
     the version number the library reads.
@@ -105,7 +119,8 @@ def _is_encoded_object(node: Mapping[Any, Any]) -> bool:
     ``kwargs``), and the ``langchain-core`` reviver behind it acts on ``{"lc": 1, ...}``:
     ``"secret"`` reads an environment variable, ``"not_implemented"`` raises, and
     ``"constructor"`` builds a ``langchain-core`` object or raises. They compare with ``==``, so
-    ``True``, ``1.0`` and ``2.0`` count as 1 and 2, and so they do here.
+    ``True``, ``1.0`` and ``2.0`` count as 1 and 2, and so they do here. A key is read as the
+    writer will leave it (``_key_as_written``).
 
     The test is on the two keys and not on the three ``type`` strings it knows today, and not on
     ``id``: a dict with no ``id``, or a ``type`` the reader does not know, is refused as well. That
@@ -113,22 +128,29 @@ def _is_encoded_object(node: Mapping[Any, Any]) -> bool:
     ``type`` tomorrow cannot reopen this by doing so. ``test_revivable_dicts.py`` holds it to what
     the installed reader acts on, over a grid of shapes, rather than to this docstring.
     """
-    if "lc" not in node or "type" not in node:
-        return False
-    version = node["lc"]
-    return bool(version == 1 or version == 2)
+    has_type = False
+    versions: list[Any] = []
+    for key, value in node.items():
+        name = _key_as_written(key)
+        if name == "type":
+            has_type = True
+        elif name == "lc":
+            versions.append(value)
+    return has_type and any(version == 1 or version == 2 for version in versions)
 
 
 def _refuse_revivable_dicts(delta: Mapping[str, Any]) -> None:
     """Raise ``ValueError`` if a channel of ``delta`` holds, at any depth, a dict in the checkpoint
     library's object encoding (see ``_is_encoded_object``), naming the channel.
 
-    It reads the containers that can hold a dict (dicts and other mappings, lists, tuples, sets) and
-    nothing else, and the walk is iterative, so a fixture nested past any stack cannot make it
-    raise ``RecursionError``. It reads each container once, so a shared sub-structure (a diamond of
-    ``2**60`` paths) or a cycle cannot make it run long or forever, and it keeps what it has read
-    alive until it returns, as ``refuse_wide_integers`` does, because an ``id`` can be reused once
-    its object is freed. A dict key is not read: a key cannot be a dict.
+    It reads dicts and other mappings, lists, tuples and sets. An object that only holds a dict
+    once the serializer has encoded it (a ``deque``, a dataclass, a model) is not read: no JSON
+    reply and no YAML fixture makes one, a custom ``IntakeLLMClient`` can, and the web UI's inert
+    saver is what covers that. The walk is iterative, so a fixture nested past any stack cannot
+    make it raise ``RecursionError``. It reads each container once, so a shared sub-structure (a
+    diamond of ``2**60`` paths) or a cycle cannot make it run long or forever, and it keeps what it
+    has read alive until it returns, as ``refuse_wide_integers`` does, because an ``id`` can be
+    reused once its object is freed. A dict key is not read as a value: a key cannot be a dict.
     """
     for channel, value in delta.items():
         read: dict[int, Any] = {}
@@ -196,9 +218,11 @@ def _store(delta: dict[str, Any], *, node: str) -> dict[str, Any]:
     integer of more than 4,300 digits, nesting past ``json.loads``' own limit). The third step asks
     what the serializer *carries*, not what its reader does with it, which is why the second step
     exists; a reader other than ``JsonPlusSerializer``'s (a saver whose reader runs something else
-    on a stored dict) is not asked about, and the data and website agents' graphs, which take a
-    ``checkpointer`` too, have no such check (filed). Found by Session 315; the intake and data
-    *reports* were bounded by Sessions 315 and 316 with ``CheckpointInt`` and ``CheckpointDict``.
+    on a stored dict) is not asked about. The website agent's graph takes a ``checkpointer`` too
+    and has no such check; nothing in this repository gives it a ``SqliteSaver``, but its
+    docstring invites one (filed in ``BACKLOG.md``; the data agent's graph takes none). Found by
+    Session 315; the intake and data *reports* were bounded by Sessions 315 and 316 with
+    ``CheckpointInt`` and ``CheckpointDict``.
     """
     try:
         refuse_wide_integers(delta, include_keys=True)
