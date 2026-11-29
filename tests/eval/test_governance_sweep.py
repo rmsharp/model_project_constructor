@@ -23,12 +23,16 @@ about (Session 225):
   ``messages.create`` bare) — before this module one such error aborted the whole
   ~2.5-hour shadow run;
 * a non-transient still propagates on the first attempt, unretried;
-* every counter reaches the summary line, and every note carries ``str(exc)``.
+* every counter reaches the summary line, and every note carries ``str(exc)``;
+* a prediction whose ``risk_tier`` is outside the four is a seam failure, not an abort
+  (Session 323): retried, scored a non-agreement, never a laxer miss, never excluded, while a
+  bad *reference* tier and the scorer itself stay loud.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any, get_args
 
 import anthropic
 import httpx
@@ -39,9 +43,14 @@ from model_project_constructor.agents.intake.protocol import (
     GovernanceClassification,
     IntakeLLMError,
 )
+from model_project_constructor.schemas.v1.common import RiskTier
 from tests.eval.eval_corpus import GovernanceCase, load_governance_cases
-from tests.eval.eval_scoring import pass_rate
-from tests.eval.eval_thresholds import GOVERNANCE_CYCLE_TIME_AGREEMENT_MIN
+from tests.eval.eval_scoring import is_laxer_tier, pass_rate, score_governance
+from tests.eval.eval_thresholds import (
+    GOVERNANCE_CYCLE_TIME_AGREEMENT_MIN,
+    GOVERNANCE_LAXER_MISSES_MAX,
+    RISK_TIER_STRICTNESS,
+)
 from tests.eval.governance_sweep import (
     GovernanceSweepResult,
     governance_sweep_summary,
@@ -130,6 +139,26 @@ class _FakeClassifier:
         ):
             raise self.error
         return self.predicted if self.predicted is not None else _classification()
+
+
+@dataclass
+class _ScriptedClassifier:
+    """A ``classify_governance``-shaped double that plays one scripted outcome per call.
+
+    Each entry is a classification to return or an exception to raise; running off the end
+    repeats the last entry. Needed where one sample must see *different* outcomes on its
+    attempts (a wrong tier, then a valid one), which ``_FakeClassifier`` cannot express.
+    """
+
+    script: list[GovernanceClassification | Exception]
+    calls: list[str] = field(default_factory=list)
+
+    def __call__(self, draft: DraftReportResult) -> GovernanceClassification:
+        self.calls.append(draft.business_problem)
+        step = self.script[min(len(self.calls), len(self.script)) - 1]
+        if isinstance(step, Exception):
+            raise step
+        return step
 
 
 # --- sampling -------------------------------------------------------------
@@ -492,3 +521,168 @@ def test_the_sweep_is_silent_without_an_event_sink() -> None:
     result = sweep_governance_agreement([_case()], classifier, n_samples=1)
 
     assert result.seam_failures == 1
+
+
+# --- a risk tier outside the four ------------------------------------------
+#
+# Session 323. The scorer indexes ``RISK_TIER_STRICTNESS[predicted]``, so a reply whose tier is
+# not one of the four used to abort the whole sweep with a bare ``KeyError`` (BACKLOG, Larkspur
+# (ii)). The default ``_case()`` reference is ``tier_2_high`` with ``cycle_time`` "tactical",
+# and ``_classification()`` agrees on ``cycle_time``, so every ``False`` in ``cycle_matches``
+# below is the *sample's* failure, not the label's.
+
+
+def test_a_tier_outside_the_four_is_a_scored_seam_failure_not_a_crash() -> None:
+    """Retried, then scored a non-agreement: the denominator stays, the laxer bar stays clean."""
+    classifier = _FakeClassifier(predicted=_classification(risk_tier="tier_5_minimal"))
+    notes: list[str] = []
+
+    result = sweep_governance_agreement([_case()], classifier, n_samples=2, on_event=notes.append)
+
+    assert result.seam_failures == 2
+    assert result.cycle_matches == [False, False]  # cycle_time agreed; the sample did not
+    assert result.risk_acceptable == [False, False]
+    assert result.laxer_misses == 0
+    assert result.excluded_transient == 0
+    # 2 samples x (1 attempt + 2 retries)
+    assert len(classifier.calls) == 6
+    assert result.transient_retries == 4
+    # 2 samples x (2 retry notes + 1 scored-exhaustion note); each names the value and the four
+    assert len(notes) == 6
+    assert all("'tier_5_minimal'" in note for note in notes)
+    assert all("tier_1_critical, tier_2_high, tier_3_moderate, tier_4_low" in n for n in notes)
+    assert sum("non-agreement" in note for note in notes) == 2
+
+
+@pytest.mark.parametrize(
+    "tier",
+    ["Tier_2_High", " tier_2_high", "tier_2_high\n", "tier_2", "High", "", "None"],
+)
+def test_a_misspelt_tier_is_rejected_not_normalised(tier: str) -> None:
+    """The product's ``RiskTier`` refuses each of these, so the sweep must not score a match."""
+    classifier = _FakeClassifier(predicted=_classification(risk_tier=tier))
+
+    result = sweep_governance_agreement([_case()], classifier, n_samples=1)
+
+    assert result.seam_failures == 1
+    assert result.risk_acceptable == [False]
+    assert result.laxer_misses == 0
+
+
+@pytest.mark.parametrize("tier", [None, 4, ["tier_2_high"], {"tier": "tier_2_high"}])
+def test_a_tier_that_is_not_text_is_a_seam_failure_not_a_type_error(tier: Any) -> None:
+    """A fixture or a double can hand back a tier that is not even a ``str``.
+
+    The list and the dict are unhashable, so ``tier in RISK_TIER_STRICTNESS`` alone would
+    raise ``TypeError`` here: the abort this exists to remove, in another shape.
+    """
+    classifier = _FakeClassifier(predicted=_classification(risk_tier=tier))
+
+    result = sweep_governance_agreement([_case()], classifier, n_samples=1)
+
+    assert result.seam_failures == 1
+    assert result.laxer_misses == 0
+
+
+@pytest.mark.parametrize("tier", list(RISK_TIER_STRICTNESS))
+def test_each_of_the_four_tiers_passes_the_check_untouched(tier: str) -> None:
+    """No false positive: a valid tier is scored once, with no retry and no seam failure."""
+    classifier = _FakeClassifier(predicted=_classification(risk_tier=tier))
+
+    result = sweep_governance_agreement([_case(risk_tier=tier)], classifier, n_samples=1)
+
+    assert result.cycle_matches == [True]
+    assert result.risk_acceptable == [True]
+    assert (result.seam_failures, result.laxer_misses, result.transient_retries) == (0, 0, 0)
+    assert len(classifier.calls) == 1
+
+
+def test_a_wrong_tier_then_a_valid_laxer_one_still_counts_the_laxer_miss() -> None:
+    """Retrying a bad tier must not hide a real laxer prediction on the next attempt."""
+    classifier = _ScriptedClassifier(
+        [_classification(risk_tier="tier_5_minimal"), _classification(risk_tier="tier_4_low")]
+    )
+
+    result = sweep_governance_agreement(
+        [_case(risk_tier="tier_1_critical")], classifier, n_samples=1
+    )
+
+    assert result.laxer_misses == 1
+    assert result.risk_acceptable == [False]
+    assert result.seam_failures == 0
+    assert result.transient_retries == 1
+    assert len(classifier.calls) == 2
+
+
+def test_a_wrong_tier_then_transport_errors_is_scored_not_excluded() -> None:
+    """Mixed evidence is scored, never excluded (``_call_with_retries``'s rule).
+
+    The sample produced judgeable output (a reply with a tier the product would refuse), so
+    dropping it from the denominator would reward the provider for the timeouts that followed.
+    """
+    classifier = _ScriptedClassifier(
+        [_classification(risk_tier="tier_5_minimal"), _timeout(), _timeout()]
+    )
+
+    result = sweep_governance_agreement([_case()], classifier, n_samples=1)
+
+    assert result.seam_failures == 1
+    assert result.excluded_transient == 0
+    assert result.cycle_matches == [False]
+
+
+def test_a_very_long_tier_is_quoted_cut_short() -> None:
+    """The note names the value for attribution and bounds it: a reply can be any length."""
+    classifier = _FakeClassifier(predicted=_classification(risk_tier="x" * 10_000))
+    notes: list[str] = []
+
+    sweep_governance_agreement([_case()], classifier, n_samples=1, on_event=notes.append)
+
+    assert len(notes) == 3
+    assert all(len(note) < 400 for note in notes)
+    assert all("…" in note and "x" * 41 not in note for note in notes)
+
+
+def test_a_provider_that_only_misspells_the_tier_fails_the_row_that_can_see_it() -> None:
+    """The accepted shape of the all-fail case, pinned so it cannot change unnoticed.
+
+    Every sample is a seam failure, so ``governance_cycle_time_agreement`` is 0.0 and fails its
+    bar, while ``governance_laxer_miss`` stays 0 and passes: no tier was predicted, so there is
+    no laxer count to report (module docstring). The NO-GO comes from the cycle_time row.
+    """
+    cases = load_governance_cases()
+
+    result = sweep_governance_agreement(
+        cases, _FakeClassifier(predicted=_classification(risk_tier="tier_two")), n_samples=5
+    )
+
+    assert result.seam_failures == len(cases) * 5
+    assert not pass_rate("governance_cycle_time", result.cycle_matches).meets(
+        GOVERNANCE_CYCLE_TIME_AGREEMENT_MIN
+    )
+    assert result.laxer_misses <= GOVERNANCE_LAXER_MISSES_MAX
+
+
+def test_a_reference_tier_outside_the_four_still_aborts_loudly() -> None:
+    """The check is on the prediction only: a bad corpus reference is a harness bug (FM #18)."""
+    with pytest.raises(KeyError, match="tier_9"):
+        sweep_governance_agreement([_case(risk_tier="tier_9")], _FakeClassifier(), n_samples=1)
+
+
+def test_the_scorer_itself_still_raises_on_a_tier_it_cannot_rank() -> None:
+    """The fix is in the sweep, not the scorer: a direct caller still learns of a bad tier."""
+    with pytest.raises(KeyError, match="tier_9"):
+        is_laxer_tier("tier_2_high", "tier_9")
+    with pytest.raises(KeyError, match="tier_9"):
+        is_laxer_tier("tier_9", "tier_2_high")
+    with pytest.raises(KeyError, match="tier_9"):
+        score_governance("c1", _classification(), _classification(risk_tier="tier_9"))
+
+
+def test_the_strictness_table_and_the_product_vocabulary_agree() -> None:
+    """The sweep checks the scorer's table; the product validates ``RiskTier``. Nothing else
+    pairs them, so a fifth tier added to one and not the other would turn a loud error into
+    quiet non-agreements (or the reverse). Ranks must also stay distinct and contiguous, or
+    "strictly laxer" stops meaning anything."""
+    assert set(RISK_TIER_STRICTNESS) == set(get_args(RiskTier))
+    assert sorted(RISK_TIER_STRICTNESS.values()) == list(range(len(RISK_TIER_STRICTNESS)))

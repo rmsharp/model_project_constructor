@@ -50,6 +50,41 @@ of catch-all:
   id, auth, rate limit) is a *sibling* of ``APIConnectionError``, not a subclass,
   and is therefore deliberately not caught (FM #18).
 
+**A risk tier outside the four is a seam failure too (Session 323).** A prediction whose
+``risk_tier`` is not a key of ``RISK_TIER_STRICTNESS`` cannot be ranked, and the scorer indexes
+that table, so before this it aborted the whole sweep with a bare ``KeyError`` (a ~2.5-hour live
+run, one reply). The sweep now wraps ``classify`` so such a reply raises ``IntakeLLMError``
+*inside* the retried call: it is retried, scored a non-agreement on exhaustion, counted in
+``seam_failures``, and never a laxer-tier miss, exactly as any other reply the model got wrong.
+That is also what the product does with it: ``build_intake_report`` refuses a tier outside the
+``RiskTier`` vocabulary as ``IntakeLLMError``, so the interview ends with no report. Four
+choices, each argued by an independent panel and none moving a threshold:
+
+* **Scored, not excluded, and not a laxer miss.** An exclusion would let a provider that spells
+  the tier wrongly on 24 of 25 samples score 1/1 (the argument above). A laxer miss would
+  invent a fifth rank for a value that has none, and turn one format slip such as ``"tier_2"``
+  into a NO-GO on a bar whose maximum is 0. A provider that always emits one fails the
+  ``governance_cycle_time_agreement`` row at 0.0, the row that can see it, and reports
+  ``governance_laxer_miss = 0``: the shape the paragraphs above already name for a provider
+  that makes no predictions.
+* **Only the prediction is checked.** A tier outside the four in a corpus *reference* is a
+  harness bug and still raises ``KeyError`` out of the sweep, as does a direct call to
+  ``score_governance`` or ``is_laxer_tier``. ``cycle_time`` is not checked either: it is
+  compared for equality, so an unknown value is already a plain mismatch that cannot raise.
+* **The vocabulary is the scorer's table, not the product's ``RiskTier``.** The check guarantees
+  the lookup that would have raised, and ``test_governance_sweep`` pins that the two agree, so
+  a fifth tier added to one and not the other fails a test rather than turning into quiet
+  non-agreements.
+* **The note quotes up to ``_TIER_PREVIEW`` characters of the value.** Every other error text
+  this package builds from a reply names the field and the Python type and never the value
+  (``coerce_field``), because a reply can quote a token. This is the one exception, because
+  attribution is the point of the retry notes (Session 219's verdict could never be traced to a
+  raise site); a risk tier has no business holding a secret and the quote is cut short.
+
+``interview_sweep`` *excludes* an ``IntakeLLMError`` where this module scores it, because its
+sample is a whole interview; a bad tier in a full interview therefore ends excluded there and
+scored here. Each is that capability's own documented policy (``tests/eval/README.md``).
+
 **A seam failure never feeds the zero-tolerance bar.** A scored exhaustion
 appends ``False`` to ``cycle_matches`` and ``risk_acceptable`` but leaves
 ``laxer_misses`` alone: the sample produced no risk tier, so counting it a
@@ -124,6 +159,7 @@ from model_project_constructor.agents.intake.protocol import (
 )
 from tests.eval.eval_corpus import GovernanceCase
 from tests.eval.eval_scoring import score_governance
+from tests.eval.eval_thresholds import RISK_TIER_STRICTNESS
 from tests.eval.interview_sweep import N_SAMPLES, OnEvent
 
 __all__ = [
@@ -163,6 +199,37 @@ _T = TypeVar("_T")
 #: Classifies one draft. Injected so the sweep's statistics are testable without
 #: an API key; both call sites pass a live client's bound ``classify_governance``.
 ClassifyGovernance = Callable[[DraftReportResult], GovernanceClassification]
+
+#: How many characters of a model's ``risk_tier`` the failure note quotes before cutting it
+#: short with an ellipsis. See the module docstring for why a value is quoted at all.
+_TIER_PREVIEW = 40
+
+
+def _in_vocabulary(classify: ClassifyGovernance) -> ClassifyGovernance:
+    """``classify``, except that a prediction the scorer cannot rank raises ``IntakeLLMError``.
+
+    The check is the scorer's own precondition: ``risk_tier`` is a ``str`` and a key of
+    ``RISK_TIER_STRICTNESS``. ``isinstance`` comes first because a fixture or a test double can
+    hand back a value that is not hashable, and ``in`` on a dict would then raise ``TypeError``,
+    which is the abort this exists to remove. Only ``risk_tier`` is checked (see the module
+    docstring). The error is raised inside the callable ``_call_with_retries`` invokes, which
+    is what gives it the retry and the scored exhaustion.
+    """
+
+    def checked(draft: DraftReportResult) -> GovernanceClassification:
+        predicted = classify(draft)
+        tier = predicted.risk_tier
+        if not (isinstance(tier, str) and tier in RISK_TIER_STRICTNESS):
+            shown = repr(tier)
+            if len(shown) > _TIER_PREVIEW:
+                shown = shown[:_TIER_PREVIEW] + "…"
+            raise IntakeLLMError(
+                f"classify_governance: risk_tier {shown} is not one of "
+                f"{', '.join(RISK_TIER_STRICTNESS)}"
+            )
+        return predicted
+
+    return checked
 
 
 @dataclass(frozen=True)
@@ -221,9 +288,12 @@ def sweep_governance_agreement(
     ``IntakeLLMError`` that survives every attempt costs that *sample*: one
     cycle_time miss and one risk-diagnostic miss, and **no** laxer-tier miss. A
     transport transient that survives every attempt **excludes** the sample
-    instead. Anything not in ``_TRANSIENT_ERRORS`` propagates.
+    instead. A prediction whose ``risk_tier`` is outside the four is an ``IntakeLLMError``
+    (``_in_vocabulary``), so it is retried and scored the same way. Anything not in
+    ``_TRANSIENT_ERRORS`` propagates.
     """
     notify = on_event or (lambda _msg: None)
+    classify = _in_vocabulary(classify)
     cycle_matches: list[bool] = []
     risk_acceptable: list[bool] = []
     laxer_misses = 0

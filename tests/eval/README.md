@@ -192,6 +192,18 @@ Anything outside those classes still propagates, so a real harness bug surfaces
 loudly rather than becoming a rate; `APIStatusError` (4xx/5xx) is deliberately
 among them.
 
+**A `risk_tier` outside the four is a seam failure too (Session 323).** A predicted
+tier that is not one of `eval_thresholds.RISK_TIER_STRICTNESS`'s four keys cannot be
+ranked, so `governance_sweep` raises `IntakeLLMError` for it inside the retried call: it
+is retried, then **scored** a non-agreement (counted in `seam_failures`), never excluded
+and never a laxer-tier miss. Before this it aborted the whole sweep with a bare
+`KeyError`. Only the *prediction* is checked: a bad tier in a corpus *reference* is a
+harness bug and still raises. The note quotes up to 40 characters of the value. A
+provider that always emits one reports `governance_laxer_miss = 0` and fails
+`governance_cycle_time_agreement` at 0.0, the row that can see it. `interview_sweep`
+excludes the same error instead, as the table above says (a sample there is a whole
+interview). The sweep's module docstring argues each choice.
+
 **Two asymmetries to know when reading a number.** (1) An exclusion shrinks a
 *rate*'s numerator and denominator together, leaving it unbiased — but
 `governance_laxer_miss` is a **count** against a maximum of 0, so an exclusion
