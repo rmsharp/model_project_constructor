@@ -32,6 +32,7 @@ from model_project_constructor.agents.intake.protocol import (
     IntakeLLMError,
     InterviewContext,
     NextQuestionResult,
+    coerce_field,
 )
 from model_project_constructor.schemas.v1.common import CycleTime, ModelType, RiskTier
 from model_project_constructor.schemas.v1.intake import (
@@ -304,7 +305,7 @@ class AnthropicLLMClient(IntakeLLMClient):
                 f"next_question: expected JSON object, got {type(parsed).__name__}"
             )
         return NextQuestionResult(
-            question=str(parsed.get("question", "")),
+            question=coerce_field("next_question", "question", str, parsed.get("question", "")),
             believe_enough_info=bool(parsed.get("believe_enough_info", False)),
         )
 
@@ -426,28 +427,64 @@ def _draft_as_dict(draft: DraftReportResult) -> dict[str, Any]:
     }
 
 
+def _texts(value: Any) -> list[str]:
+    """A list field as a list of text: ``None`` and any empty value are no entries."""
+    return [str(x) for x in value or []]
+
+
+def _object_or_empty(value: Any) -> dict[Any, Any]:
+    """An optional object field: ``None`` and any empty value are an empty object."""
+    return dict(value or {})
+
+
 def _build_draft(parsed: dict[str, Any]) -> DraftReportResult:
+    """The draft a reply holds. A field of the wrong shape (``"model_solution": "text"``, ``null``,
+    a number, a list of non-text) is an ``IntakeLLMError`` that names it, not the bare ``TypeError``
+    or ``ValueError`` its coercion raises (``coerce_field``; Session 320). What the coercions
+    accept is unchanged. The messages say ``draft_report`` for a revision too, as the missing-key
+    one always has."""
+    where = "draft_report"
     try:
         return DraftReportResult(
-            business_problem=str(parsed["business_problem"]),
-            proposed_solution=str(parsed["proposed_solution"]),
-            model_solution=dict(parsed["model_solution"]),
-            estimated_value=dict(parsed["estimated_value"]),
-            missing_fields=[str(x) for x in parsed.get("missing_fields") or []],
-            value_measurement_plan=dict(parsed.get("value_measurement_plan") or {}),
+            business_problem=coerce_field(
+                where, "business_problem", str, parsed["business_problem"]
+            ),
+            proposed_solution=coerce_field(
+                where, "proposed_solution", str, parsed["proposed_solution"]
+            ),
+            model_solution=coerce_field(where, "model_solution", dict, parsed["model_solution"]),
+            estimated_value=coerce_field(where, "estimated_value", dict, parsed["estimated_value"]),
+            missing_fields=coerce_field(
+                where, "missing_fields", _texts, parsed.get("missing_fields")
+            ),
+            value_measurement_plan=coerce_field(
+                where,
+                "value_measurement_plan",
+                _object_or_empty,
+                parsed.get("value_measurement_plan"),
+            ),
         )
     except KeyError as exc:
         raise IntakeLLMError(f"draft_report: missing key {exc}") from exc
 
 
 def _build_governance(parsed: dict[str, Any]) -> GovernanceClassification:
+    """The classification a reply holds; a field of the wrong shape is an ``IntakeLLMError`` that
+    names it (see ``_build_draft``)."""
+    where = "classify_governance"
     try:
         return GovernanceClassification(
-            cycle_time=str(parsed["cycle_time"]),
-            cycle_time_rationale=str(parsed["cycle_time_rationale"]),
-            risk_tier=str(parsed["risk_tier"]),
-            risk_tier_rationale=str(parsed["risk_tier_rationale"]),
-            regulatory_frameworks=[str(x) for x in parsed.get("regulatory_frameworks") or []],
+            cycle_time=coerce_field(where, "cycle_time", str, parsed["cycle_time"]),
+            cycle_time_rationale=coerce_field(
+                where, "cycle_time_rationale", str, parsed["cycle_time_rationale"]
+            ),
+            risk_tier=coerce_field(where, "risk_tier", str, parsed["risk_tier"]),
+            risk_tier_rationale=coerce_field(
+                where, "risk_tier_rationale", str, parsed["risk_tier_rationale"]
+            ),
+            regulatory_frameworks=coerce_field(
+                where, "regulatory_frameworks", _texts, parsed.get("regulatory_frameworks")
+            ),
             affects_consumers=bool(parsed["affects_consumers"]),
             uses_protected_attributes=bool(parsed["uses_protected_attributes"]),
         )

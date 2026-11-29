@@ -61,6 +61,7 @@ from model_project_constructor.agents.intake.protocol import (
     IntakeLLMError,
     InterviewContext,
     NextQuestionResult,
+    coerce_field,
 )
 
 FIXTURE_SCHEMA = "intake_fixture/v1"
@@ -145,28 +146,47 @@ def review_sequence_from_fixture(fixture: dict[str, Any]) -> list[str]:
     return [str(s) for s in seq]
 
 
+def _list_or_empty(value: Any) -> list[Any]:
+    return list(value or [])
+
+
+def _object_or_empty(value: Any) -> dict[Any, Any]:
+    return dict(value or {})
+
+
 def _build_draft(d: dict[str, Any]) -> DraftReportResult:
+    """The canned draft. A field of the wrong shape (``model_solution: text``, a number, a list of
+    numbers) is an ``IntakeLLMError`` that names it, as a live reply's is (``coerce_field``;
+    Session 320), not the bare error ``dict(...)`` raises. What is accepted is unchanged."""
+    where = "Fixture draft"
     try:
         return DraftReportResult(
             business_problem=d["business_problem"],
             proposed_solution=d["proposed_solution"],
-            model_solution=dict(d["model_solution"]),
-            estimated_value=dict(d["estimated_value"]),
-            missing_fields=list(d.get("missing_fields") or []),
-            value_measurement_plan=dict(d.get("value_measurement_plan") or {}),
+            model_solution=coerce_field(where, "model_solution", dict, d["model_solution"]),
+            estimated_value=coerce_field(where, "estimated_value", dict, d["estimated_value"]),
+            missing_fields=coerce_field(
+                where, "missing_fields", _list_or_empty, d.get("missing_fields")
+            ),
+            value_measurement_plan=coerce_field(
+                where, "value_measurement_plan", _object_or_empty, d.get("value_measurement_plan")
+            ),
         )
     except KeyError as exc:
         raise IntakeLLMError(f"Fixture draft missing field: {exc}") from exc
 
 
 def _build_governance(d: dict[str, Any]) -> GovernanceClassification:
+    where = "Fixture governance"
     try:
         return GovernanceClassification(
             cycle_time=d["cycle_time"],
             cycle_time_rationale=d["cycle_time_rationale"],
             risk_tier=d["risk_tier"],
             risk_tier_rationale=d["risk_tier_rationale"],
-            regulatory_frameworks=list(d.get("regulatory_frameworks") or []),
+            regulatory_frameworks=coerce_field(
+                where, "regulatory_frameworks", _list_or_empty, d.get("regulatory_frameworks")
+            ),
             affects_consumers=bool(d["affects_consumers"]),
             uses_protected_attributes=bool(d["uses_protected_attributes"]),
         )

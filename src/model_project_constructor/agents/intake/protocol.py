@@ -8,10 +8,13 @@ main package. See architecture-plan §7.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from model_project_constructor.agents.intake.state import QAPair
+
+_T = TypeVar("_T")
 
 
 @dataclass
@@ -97,3 +100,32 @@ class IntakeLLMError(RuntimeError):
     """A response cannot be used: raised by concrete LLM clients when it cannot be parsed, and by
     the graph's ``_store`` when what it holds cannot be checkpointed (an integer past 64 bits, a
     lone surrogate, nesting past the serializer's limit). Eval sweeps retry and then exclude it."""
+
+
+def coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value: Any) -> _T:
+    """``make(value)``, the coercion of one field of a model's reply, or ``IntakeLLMError``.
+
+    A reply is JSON a model wrote, so a field can have any shape: ``"model_solution": "text"``,
+    ``null``, a number, a list of non-text. The builders coerce each field to the type the report
+    wants (``dict(...)``, ``[str(x) for x in ...]``, ``str(...)``) and that raises ``TypeError``
+    or ``ValueError`` for a shape it cannot take, and ``RecursionError`` for a text nested past what
+    ``str()`` can print (Python 3.14 reads that deep in ``json.loads``; 3.13 refuses it earlier).
+    Nothing in the graph catches those, so they ended the run as a bare error: the web UI answered
+    HTTP 500 and an eval sweep, which retries and then scores or excludes an ``IntakeLLMError``,
+    aborted (Session 320, from ``BACKLOG.md``'s Larkspur item).
+
+    Only those three classes are translated, and only from this one call: a ``KeyError`` for a key
+    the reply lacks is the builder's own, and anything else is a defect that should surface. The
+    coercion itself is whatever the caller passes, so a shape the builder accepted before is
+    accepted now, as the same value. The message names the part of the reply (``where``), the field
+    and the Python type of the value (``str``, ``int``, ``NoneType``) and the class the coercion
+    raised, never the value or the exception's text, because a reply can quote a token. The
+    exception is chained as ``__cause__``, and its own text names a length, not content.
+    """
+    try:
+        return make(value)
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise IntakeLLMError(
+            f"{where}: {field_name!r} has the wrong shape: got {type(value).__name__} "
+            f"({type(exc).__name__})"
+        ) from exc
