@@ -81,6 +81,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 323 Did
+**Deliverable:** **The governance sweep's bare `KeyError` for a `risk_tier` outside the four (`BACKLOG.md`, Larkspur (ii)) (IN PROGRESS):** `eval_scoring.py` indexes `RISK_TIER_STRICTNESS[predicted]`, so a model reply whose `risk_tier` is not one of the four aborts the whole sweep instead of scoring one sample. The operator chose the item at two pickers (the recommended option each time), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-29
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 322 Did
 **Deliverable:** **The sixteenth trim of `SESSION_NOTES.md` — COMPLETE: Sessions 317 to 307 (eleven records, 517 lines, 133,588 B) moved, as a pure byte slice, into the write-once `docs/architecture-history/SESSION_NOTES-S317-through-S307.md` (574 lines with its 57-line banner), with its own proof; the live file went from 207,629 B to 74,162 B (trigger 196,608 B, target at most 98,304 B), keeping 5 records of which 4 are non-stub, the floor, with no record edited.** It keeps one record fewer than the target allows, on purpose: the six that fit leave two read-budget tests red (below). The operator chose the trim at a picker (the recommended option, after an opening message of "go" with the workflow-authoring reference loaded) and, at the commit gate, the nine-file commit (the recommended option). **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (the nearest; the trim authors a proof script). Session 314's record, now archived, was the precedent.
 **Started:** 2026-11-29 · **Completed:** 2026-11-29 (ledger-entry time).

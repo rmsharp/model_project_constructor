@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S323
+date: 2026-11-29
+status: pending
+active_task: The governance sweep's bare KeyError for a risk_tier outside the four (BACKLOG.md, Larkspur (ii)): eval_scoring.py indexes RISK_TIER_STRICTNESS[predicted], so one out-of-range model reply aborts the whole sweep; DEVELOPMENT_WORKSTREAM.md, one fix and its tests, then close out.
+```
+
+```handoff
 session: S322
 date: 2026-11-29
 status: complete
