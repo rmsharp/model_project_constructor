@@ -40,7 +40,8 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, get_args
+from collections.abc import Callable
+from typing import Any, TypeVar, get_args
 
 from anthropic.types import TextBlock
 
@@ -141,6 +142,138 @@ class LLMParseError(ValueError):
     """Raised when Claude's response cannot be parsed into the expected shape."""
 
 
+_T = TypeVar("_T")
+
+#: What the coercion of one field of a reply raises for a shape it cannot take: ``str()``,
+#: ``float()`` and iteration raise ``TypeError`` for a value of the wrong kind and ``ValueError``
+#: for a text that is no number; ``RecursionError`` is ``str()`` of a value nested past what it can
+#: print (Python 3.14 and later: ``json.loads`` reads about 116,000 levels and ``str()`` prints
+#: about 70,000); ``OverflowError`` is ``float()`` of an integer past the range of a float, which
+#: JSON can write (``relevance_score`` as a 400-digit integer). The intake twin
+#: (``agents/intake/protocol.py``, ``coerce_field``) translates the first three: none of its
+#: coercions can overflow.
+_COERCION_ERRORS = (TypeError, ValueError, RecursionError, OverflowError)
+
+
+def _coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value: Any) -> _T:
+    """``make(value)``, the coercion of one field of a model's reply, or :class:`LLMParseError`.
+
+    A reply is JSON a model wrote, so a field can have any shape: ``"known_biases": null``, a
+    number where a list belongs, a list where a text belongs. The builders coerce each field to the
+    type the report wants (``str(...)``, ``float(...)``, ``[str(x) for x in ...]``) and that raises
+    for a shape it cannot take, and nothing in the graph catches it. A bare ``TypeError`` or
+    ``KeyError`` ended the run as itself: ``DataAgent.run`` wrote ``graph crashed: KeyError`` and
+    the SQL sweep, which scores :class:`LLMParseError` a miss after a retry, retries and then
+    excludes transport errors and lets anything else abort the run (a run that may be hours in),
+    did not take it for a bad reply (Session 321, from ``BACKLOG.md``; the intake agent's twin was
+    closed by Session 320). What this changes is that class and nothing else.
+
+    Only the four classes in ``_COERCION_ERRORS`` are translated, and only from this one call: a
+    ``KeyError`` for a key the reply lacks is the builder's own (it reads the key before it calls
+    this) and anything else is a defect that should surface. The coercion is whatever the caller
+    passes, so a shape a builder accepted before is accepted now, as the same value. The message
+    names the part of the reply (``where``), the field and the Python type of the value (``str``,
+    ``int``, ``NoneType``) and the class the coercion raised, never the value or the exception's
+    text, because a reply can quote a token. The exception is chained as ``__cause__``, and the
+    cause's own text names a type or a length for every coercion the builders pass (``_score``
+    exists because ``float()`` of a text is the one that quotes it). The message is the intake
+    helper's, word for word (``tests/data_agent_package/test_wrong_shape_replies.py``
+    holds the two together).
+    """
+    try:
+        return make(value)
+    except _COERCION_ERRORS as exc:
+        raise LLMParseError(
+            f"{where}: {field_name!r} has the wrong shape: got {type(value).__name__} "
+            f"({type(exc).__name__})"
+        ) from exc
+
+
+def _score(value: Any) -> float:
+    """``float(value)``, with one change: a text that is no number says so without quoting itself.
+    ``float("abc")`` raises ``ValueError("could not convert string to float: 'abc'")``, which holds
+    the reply's text, and that text rides in the chained cause into any traceback or log that
+    prints the chain (a reply can quote a token). Every other coercion of a field here raises a
+    message that names a type or a length. What is accepted and what is refused is ``float()``'s."""
+    try:
+        return float(value)
+    except ValueError:
+        raise ValueError("not a number") from None
+
+
+def _texts(value: Any) -> list[str]:
+    """A list field as a list of text: each entry through ``str()``. ``None`` is not a list (it
+    was not before: ``null`` for ``known_biases`` is a refusal), and a text or an object is
+    iterated as it always was (the letters, the keys)."""
+    return [str(x) for x in value]
+
+
+def _object(where: str, value: Any) -> dict[str, Any]:
+    """An element of a reply that must be a JSON object, or :class:`LLMParseError`. JSON has no
+    other value that takes a text key, so nothing the builders accepted is refused."""
+    if not isinstance(value, dict):
+        raise LLMParseError(f"{where}: expected JSON object, got {type(value).__name__}")
+    return value
+
+
+def _primary_query(where: str, element: Any) -> PrimaryQuerySpec:
+    """One element of ``generate_primary_queries``' reply. A key the element lacks is a
+    :class:`LLMParseError` naming it; ``inventory_entries_used`` is the one key it may lack."""
+    item = _object(where, element)
+    try:
+        return PrimaryQuerySpec(
+            name=_coerce_field(where, "name", str, item["name"]),
+            sql=_coerce_field(where, "sql", str, item["sql"]),
+            purpose=_coerce_field(where, "purpose", str, item["purpose"]),
+            expected_row_count_order=_coerce_field(
+                where, "expected_row_count_order", str, item["expected_row_count_order"]
+            ),
+            inventory_entries_used=_coerce_field(
+                where, "inventory_entries_used", _texts, item.get("inventory_entries_used", [])
+            ),
+        )
+    except KeyError as exc:
+        raise LLMParseError(f"{where}: missing key {exc}") from exc
+
+
+def _quality_checks(where: str, group: Any) -> list[QualityCheckSpec]:
+    """One inner array of ``generate_quality_checks``' reply: the checks of one primary query.
+    The group is iterated as it always was (``list(...)``, so an empty object or text is an empty
+    group and a non-empty one is refused through its first entry, not here)."""
+    entries = _coerce_field(where, "group", list, group)
+    return [_quality_check(f"{where}[{j}]", qc) for j, qc in enumerate(entries)]
+
+
+def _quality_check(where: str, element: Any) -> QualityCheckSpec:
+    qc = _object(where, element)
+    try:
+        return QualityCheckSpec(
+            check_name=_coerce_field(where, "check_name", str, qc["check_name"]),
+            check_sql=_coerce_field(where, "check_sql", str, qc["check_sql"]),
+            expectation=_coerce_field(where, "expectation", str, qc["expectation"]),
+        )
+    except KeyError as exc:
+        raise LLMParseError(f"{where}: missing key {exc}") from exc
+
+
+def _table_ranking(where: str, element: Any) -> TableRanking:
+    item = _object(where, element)
+    try:
+        return TableRanking(
+            fully_qualified_name=_coerce_field(
+                where, "fully_qualified_name", str, item["fully_qualified_name"]
+            ),
+            relevance_score=_coerce_field(
+                where, "relevance_score", _score, item["relevance_score"]
+            ),
+            relevance_reason=_coerce_field(
+                where, "relevance_reason", str, item["relevance_reason"]
+            ),
+        )
+    except KeyError as exc:
+        raise LLMParseError(f"{where}: missing key {exc}") from exc
+
+
 class AnthropicLLMClient:
     """Production LLM client for the Data Agent."""
 
@@ -202,16 +335,8 @@ class AnthropicLLMClient:
                 f"generate_primary_queries: expected JSON array, got {type(parsed).__name__}"
             )
         return [
-            PrimaryQuerySpec(
-                name=str(item["name"]),
-                sql=str(item["sql"]),
-                purpose=str(item["purpose"]),
-                expected_row_count_order=str(item["expected_row_count_order"]),
-                inventory_entries_used=[
-                    str(x) for x in item.get("inventory_entries_used", [])
-                ],
-            )
-            for item in parsed
+            _primary_query(f"generate_primary_queries[{i}]", item)
+            for i, item in enumerate(parsed)
         ]
 
     def generate_quality_checks(
@@ -242,15 +367,8 @@ class AnthropicLLMClient:
                 f"generate_quality_checks: expected JSON array, got {type(parsed).__name__}"
             )
         return [
-            [
-                QualityCheckSpec(
-                    check_name=str(qc["check_name"]),
-                    check_sql=str(qc["check_sql"]),
-                    expectation=str(qc["expectation"]),
-                )
-                for qc in group
-            ]
-            for group in parsed
+            _quality_checks(f"generate_quality_checks[{i}]", group)
+            for i, group in enumerate(parsed)
         ]
 
     def summarize(
@@ -281,12 +399,22 @@ class AnthropicLLMClient:
             raise LLMParseError(
                 f"summarize: expected JSON object, got {type(parsed).__name__}"
             )
-        return SummaryResult(
-            summary=str(parsed["summary"]),
-            confirmed_expectations=[str(x) for x in parsed["confirmed_expectations"]],
-            unconfirmed_expectations=[str(x) for x in parsed["unconfirmed_expectations"]],
-            data_quality_concerns=[str(x) for x in parsed["data_quality_concerns"]],
-        )
+        where = "summarize"
+        try:
+            return SummaryResult(
+                summary=_coerce_field(where, "summary", str, parsed["summary"]),
+                confirmed_expectations=_coerce_field(
+                    where, "confirmed_expectations", _texts, parsed["confirmed_expectations"]
+                ),
+                unconfirmed_expectations=_coerce_field(
+                    where, "unconfirmed_expectations", _texts, parsed["unconfirmed_expectations"]
+                ),
+                data_quality_concerns=_coerce_field(
+                    where, "data_quality_concerns", _texts, parsed["data_quality_concerns"]
+                ),
+            )
+        except KeyError as exc:
+            raise LLMParseError(f"{where}: missing key {exc}") from exc
 
     def generate_datasheet(
         self, request: DataRequest, primary_query: PrimaryQuerySpec
@@ -311,15 +439,21 @@ class AnthropicLLMClient:
             raise LLMParseError(
                 f"generate_datasheet: expected JSON object, got {type(parsed).__name__}"
             )
-        return Datasheet(
-            motivation=str(parsed["motivation"]),
-            composition=str(parsed["composition"]),
-            collection_process=str(parsed["collection_process"]),
-            preprocessing=str(parsed["preprocessing"]),
-            uses=str(parsed["uses"]),
-            known_biases=[str(x) for x in parsed["known_biases"]],
-            maintenance=str(parsed["maintenance"]),
-        )
+        where = "generate_datasheet"
+        try:
+            return Datasheet(
+                motivation=_coerce_field(where, "motivation", str, parsed["motivation"]),
+                composition=_coerce_field(where, "composition", str, parsed["composition"]),
+                collection_process=_coerce_field(
+                    where, "collection_process", str, parsed["collection_process"]
+                ),
+                preprocessing=_coerce_field(where, "preprocessing", str, parsed["preprocessing"]),
+                uses=_coerce_field(where, "uses", str, parsed["uses"]),
+                known_biases=_coerce_field(where, "known_biases", _texts, parsed["known_biases"]),
+                maintenance=_coerce_field(where, "maintenance", str, parsed["maintenance"]),
+            )
+        except KeyError as exc:
+            raise LLMParseError(f"{where}: missing key {exc}") from exc
 
     def generate_baseline_query(
         self,
@@ -353,11 +487,17 @@ class AnthropicLLMClient:
             raise LLMParseError(
                 f"generate_baseline_query: expected JSON object, got {type(parsed).__name__}"
             )
-        return BaselineQuerySpec(
-            metric_name=str(parsed["metric_name"]),
-            sql=str(parsed["sql"]),
-            measurement_unit=str(parsed["measurement_unit"]),
-        )
+        where = "generate_baseline_query"
+        try:
+            return BaselineQuerySpec(
+                metric_name=_coerce_field(where, "metric_name", str, parsed["metric_name"]),
+                sql=_coerce_field(where, "sql", str, parsed["sql"]),
+                measurement_unit=_coerce_field(
+                    where, "measurement_unit", str, parsed["measurement_unit"]
+                ),
+            )
+        except KeyError as exc:
+            raise LLMParseError(f"{where}: missing key {exc}") from exc
 
     def rank_candidate_tables(
         self,
@@ -399,12 +539,7 @@ class AnthropicLLMClient:
                 f"rank_candidate_tables: expected JSON array, got {type(parsed).__name__}"
             )
         return [
-            TableRanking(
-                fully_qualified_name=str(item["fully_qualified_name"]),
-                relevance_score=float(item["relevance_score"]),
-                relevance_reason=str(item["relevance_reason"]),
-            )
-            for item in parsed
+            _table_ranking(f"rank_candidate_tables[{i}]", item) for i, item in enumerate(parsed)
         ]
 
     def _call_claude(self, system: str, user: str) -> str:
