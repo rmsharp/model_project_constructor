@@ -65,7 +65,8 @@ src/model_project_constructor/          # main "orchestrator" package
     cli.py, __main__.py                 # typer CLI (model-intake-agent / python -m)
   ui/intake/                            # Intake Agent Web UI (Phase 3B)
     app.py                              # FastAPI app + routes + SSE endpoint
-    runner.py                           # IntakeSessionStore: SqliteSaver + per-session graph
+    runner.py                           # IntakeSessionStore: InertSqliteSaver + per-session graph
+    saver.py                            # InertSqliteSaver: reads stored JSON as data, never a call
     templates.py                        # minimal HTMX pages (question/review/complete)
   agents/website/                       # Website Agent (Phase 4A base + 4B governance + GitHub/GitLab abstraction)
     state.py, protocol.py, nodes.py, graph.py
