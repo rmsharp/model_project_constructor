@@ -149,13 +149,13 @@ FIRST_SHARD_TRIM_SESSION = 222
 SPELLED = {
     1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
     8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve",
-    13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen",
+    13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen",
 }
 ORDINAL = {
     1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth",
     7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth", 11: "eleventh",
     12: "twelfth", 13: "thirteenth", 14: "fourteenth", 15: "fifteenth",
-    16: "sixteenth",
+    16: "sixteenth", 17: "seventeenth",
 }
 
 _RECORD_HEADING = re.compile(r"^### What Session \S+ Did$")
@@ -472,7 +472,7 @@ STANDING: tuple[tuple[str, str], ...] = (
 
 NUMBER = re.compile(
     r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
-    r"thirteen|fourteen|fifteen|sixteen)\b|\b\d[\d,]*\b", re.I)
+    r"thirteen|fourteen|fifteen|sixteen|seventeen)\b|\b\d[\d,]*\b", re.I)
 
 # "shard" is the head noun of every census claim. WINDOW was chosen by
 # measurement, not taste: at +-60 characters the scan returns 127 candidates in
@@ -488,7 +488,7 @@ WINDOW = 30
 # "Eight instances so far", which says nothing about "shards" within WINDOW.
 HEAD_NOUN = re.compile(
     r"(?:\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
-    r"thirteen|fourteen|fifteen|sixteen)\b|\b\d[\d,]*\b)"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen)\b|\b\d[\d,]*\b)"
     r"[*_` ]{0,4}\s*(?:newer\s+|unwatched\s+|write-once\s+|older\s+)*"
     r"(?:shards?|instances so far)\b", re.I)
 
