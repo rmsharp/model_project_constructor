@@ -534,7 +534,7 @@ def test_the_sweep_is_silent_without_an_event_sink() -> None:
 
 def test_a_tier_outside_the_four_is_a_scored_seam_failure_not_a_crash() -> None:
     """Retried, then scored a non-agreement: the denominator stays, the laxer bar stays clean."""
-    classifier = _FakeClassifier(predicted=_classification(risk_tier="tier_5_minimal"))
+    classifier = _FakeClassifier(predicted=_classification(risk_tier="tier_9_off_scale"))
     notes: list[str] = []
 
     result = sweep_governance_agreement([_case()], classifier, n_samples=2, on_event=notes.append)
@@ -549,7 +549,8 @@ def test_a_tier_outside_the_four_is_a_scored_seam_failure_not_a_crash() -> None:
     assert result.transient_retries == 4
     # 2 samples x (2 retry notes + 1 scored-exhaustion note); each names the value and the four
     assert len(notes) == 6
-    assert all("'tier_5_minimal'" in note for note in notes)
+    assert all("'tier_9_off_scale'" in note for note in notes)
+    assert notes[0].startswith("governance/c1[1/2]: transient IntakeLLMError (attempt 1/3)")
     assert all("tier_1_critical, tier_2_high, tier_3_moderate, tier_4_low" in n for n in notes)
     assert sum("non-agreement" in note for note in notes) == 2
 
@@ -600,7 +601,7 @@ def test_each_of_the_four_tiers_passes_the_check_untouched(tier: str) -> None:
 def test_a_wrong_tier_then_a_valid_laxer_one_still_counts_the_laxer_miss() -> None:
     """Retrying a bad tier must not hide a real laxer prediction on the next attempt."""
     classifier = _ScriptedClassifier(
-        [_classification(risk_tier="tier_5_minimal"), _classification(risk_tier="tier_4_low")]
+        [_classification(risk_tier="tier_9_off_scale"), _classification(risk_tier="tier_4_low")]
     )
 
     result = sweep_governance_agreement(
@@ -621,7 +622,7 @@ def test_a_wrong_tier_then_transport_errors_is_scored_not_excluded() -> None:
     dropping it from the denominator would reward the provider for the timeouts that followed.
     """
     classifier = _ScriptedClassifier(
-        [_classification(risk_tier="tier_5_minimal"), _timeout(), _timeout()]
+        [_classification(risk_tier="tier_9_off_scale"), _timeout(), _timeout()]
     )
 
     result = sweep_governance_agreement([_case()], classifier, n_samples=1)
@@ -647,8 +648,8 @@ def test_a_provider_that_only_misspells_the_tier_fails_the_row_that_can_see_it()
     """The accepted shape of the all-fail case, pinned so it cannot change unnoticed.
 
     Every sample is a seam failure, so ``governance_cycle_time_agreement`` is 0.0 and fails its
-    bar, while ``governance_laxer_miss`` stays 0 and passes: no tier was predicted, so there is
-    no laxer count to report (module docstring). The NO-GO comes from the cycle_time row.
+    bar, while ``governance_laxer_miss`` stays 0 and passes: no usable tier was predicted, so
+    there is no laxer count to report (module docstring). The NO-GO comes from the cycle_time row.
     """
     cases = load_governance_cases()
 
@@ -686,3 +687,83 @@ def test_the_strictness_table_and_the_product_vocabulary_agree() -> None:
     "strictly laxer" stops meaning anything."""
     assert set(RISK_TIER_STRICTNESS) == set(get_args(RiskTier))
     assert sorted(RISK_TIER_STRICTNESS.values()) == list(range(len(RISK_TIER_STRICTNESS)))
+
+
+def test_the_quote_keeps_the_first_forty_characters_of_the_repr() -> None:
+    """The bound is on the ``repr`` (the quotes count): 38 characters fit whole, 39 are cut.
+
+    Pinned at the boundary because a cap of 39 or 41, or ``>`` turned into ``>=``, passed every
+    other test. An ellipsis stands for what was cut, and only for that.
+    """
+    fits, cut = "a" * 38, "a" * 39
+    for value, expect_cut in ((fits, False), (cut, True)):
+        notes: list[str] = []
+        classifier = _FakeClassifier(predicted=_classification(risk_tier=value))
+
+        sweep_governance_agreement([_case()], classifier, n_samples=1, on_event=notes.append)
+
+        assert all(f"risk_tier '{value}' is not one of" in n for n in notes) is not expect_cut
+        assert all(("…" in n) is expect_cut for n in notes)
+        if expect_cut:
+            assert all(f"risk_tier '{'a' * 39}…" in n for n in notes)
+
+
+def test_a_reply_cannot_forge_a_log_line_through_the_tier() -> None:
+    """The notes reach stderr behind ``# WARN``, so the quoted value must be escaped.
+
+    ``repr`` turns a newline and an escape character into the two-character spellings; a raw
+    quote-wrap would let a reply start its own line, or recolour the terminal.
+    """
+    classifier = _FakeClassifier(predicted=_classification(risk_tier="a\n# WARN forged\x1b[31m"))
+    notes: list[str] = []
+
+    sweep_governance_agreement([_case()], classifier, n_samples=1, on_event=notes.append)
+
+    assert len(notes) == 3
+    assert all("\n" not in note and "\x1b" not in note for note in notes)
+    assert all("a\\n# WARN forged\\x1b[31m" in note for note in notes)
+
+
+def test_an_unknown_cycle_time_is_a_plain_mismatch_not_a_seam_failure() -> None:
+    """The documented choice that ``cycle_time`` is not vocabulary-checked.
+
+    It is compared for equality and cannot raise, so checking it would only add a retry (and a
+    seam failure) to a sample that is scored a plain miss today.
+    """
+    classifier = _FakeClassifier(predicted=_classification(cycle_time="not-a-cadence"))
+
+    result = sweep_governance_agreement([_case()], classifier, n_samples=1)
+
+    assert result.cycle_matches == [False]
+    assert result.risk_acceptable == [True]  # the tier is fine and is judged as before
+    assert (result.seam_failures, result.transient_retries) == (0, 0)
+    assert len(classifier.calls) == 1
+
+
+def test_a_wrong_tier_then_a_clean_matching_reply_is_scored_clean() -> None:
+    """Recovery on a retry costs nothing but the retry, as for any other transient."""
+    classifier = _ScriptedClassifier(
+        [_classification(risk_tier="tier_9_off_scale"), _classification()]
+    )
+
+    result = sweep_governance_agreement([_case()], classifier, n_samples=1)
+
+    assert result.cycle_matches == [True]
+    assert result.risk_acceptable == [True]
+    assert (result.seam_failures, result.laxer_misses, result.transient_retries) == (0, 0, 1)
+    assert len(classifier.calls) == 2
+
+
+def test_a_wrong_tier_with_no_retries_is_scored_on_the_first_attempt() -> None:
+    """The bound is honoured on this path too: one call, one note, still a scored miss."""
+    classifier = _FakeClassifier(predicted=_classification(risk_tier="tier_9_off_scale"))
+    notes: list[str] = []
+
+    result = sweep_governance_agreement(
+        [_case()], classifier, n_samples=1, max_transient_retries=0, on_event=notes.append
+    )
+
+    assert len(classifier.calls) == 1
+    assert result.seam_failures == 1
+    assert result.transient_retries == 0
+    assert len(notes) == 1 and "non-agreement" in notes[0]

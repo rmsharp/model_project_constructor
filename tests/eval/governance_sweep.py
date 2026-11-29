@@ -58,28 +58,38 @@ run, one reply). The sweep now wraps ``classify`` so such a reply raises ``Intak
 ``seam_failures``, and never a laxer-tier miss, exactly as any other reply the model got wrong.
 That is also what the product does with it: ``build_intake_report`` refuses a tier outside the
 ``RiskTier`` vocabulary as ``IntakeLLMError``, so the interview ends with no report. Four
-choices, each argued by an independent panel and none moving a threshold:
+choices, made after an independent three-lens design panel, none moving a threshold:
 
 * **Scored, not excluded, and not a laxer miss.** An exclusion would let a provider that spells
   the tier wrongly on 24 of 25 samples score 1/1 (the argument above). A laxer miss would
   invent a fifth rank for a value that has none, and turn one format slip such as ``"tier_2"``
   into a NO-GO on a bar whose maximum is 0. A provider that always emits one fails the
   ``governance_cycle_time_agreement`` row at 0.0, the row that can see it, and reports
-  ``governance_laxer_miss = 0``: the shape the paragraphs above already name for a provider
-  that makes no predictions.
+  ``governance_laxer_miss = 0``: the shape the paragraphs below already name for a provider
+  that makes no predictions. The price, against a valid laxer tier (zero tolerance): one such
+  sample is an ordinary miss on the 0.90 bar, so over the default 25 samples two cost the row
+  nothing (23/25 = 0.92) and three fail it (22/25 = 0.88). ``seam_failures`` pools these with
+  unparseable replies; only the notes tell them apart.
 * **Only the prediction is checked.** A tier outside the four in a corpus *reference* is a
-  harness bug and still raises ``KeyError`` out of the sweep, as does a direct call to
-  ``score_governance`` or ``is_laxer_tier``. ``cycle_time`` is not checked either: it is
-  compared for equality, so an unknown value is already a plain mismatch that cannot raise.
+  harness bug, and the scorer still raises ``KeyError`` for it (and for a direct call to
+  ``score_governance`` or ``is_laxer_tier``): in the sweep, once a valid prediction reaches the
+  scorer, since a bad prediction is scored first and never gets that far.
+  ``test_eval_corpus`` pins that the shipped references are valid. ``cycle_time`` is not
+  checked either: it is compared for equality, so an unknown value is already a plain mismatch
+  that cannot raise.
 * **The vocabulary is the scorer's table, not the product's ``RiskTier``.** The check guarantees
   the lookup that would have raised, and ``test_governance_sweep`` pins that the two agree, so
   a fifth tier added to one and not the other fails a test rather than turning into quiet
   non-agreements.
-* **The note quotes up to ``_TIER_PREVIEW`` characters of the value.** Every other error text
-  this package builds from a reply names the field and the Python type and never the value
-  (``coerce_field``), because a reply can quote a token. This is the one exception, because
+* **The note quotes the first ``_TIER_PREVIEW`` characters of the value's ``repr``.** The
+  quotes count, so a plain ``str`` of 39 characters or more is cut and ends in an ellipsis;
+  ``repr`` also escapes a newline or an escape character, so a reply cannot forge a log line. The
+  errors ``coerce_field`` raises name the field and the Python type and never the value,
+  because a reply can quote a token. This note departs from that on purpose, because
   attribution is the point of the retry notes (Session 219's verdict could never be traced to a
-  raise site); a risk tier has no business holding a secret and the quote is cut short.
+  raise site); a risk tier has no business holding a secret and the quote is cut short. The
+  departure is not new to the package: the pydantic text ``build_intake_report`` wraps quotes
+  the input it refused.
 
 ``interview_sweep`` *excludes* an ``IntakeLLMError`` where this module scores it, because its
 sample is a whole interview; a bad tier in a full interview therefore ends excluded there and
@@ -87,7 +97,7 @@ scored here. Each is that capability's own documented policy (``tests/eval/READM
 
 **A seam failure never feeds the zero-tolerance bar.** A scored exhaustion
 appends ``False`` to ``cycle_matches`` and ``risk_acceptable`` but leaves
-``laxer_misses`` alone: the sample produced no risk tier, so counting it a
+``laxer_misses`` alone: the sample produced no usable risk tier, so counting it a
 laxer-tier miss would fabricate a failure on a metric whose maximum is **0** —
 turning one blip into a NO-GO, which is the pathology this item exists to
 remove. ``shadow_run`` already behaved this way and the behaviour is preserved
@@ -200,8 +210,9 @@ _T = TypeVar("_T")
 #: an API key; both call sites pass a live client's bound ``classify_governance``.
 ClassifyGovernance = Callable[[DraftReportResult], GovernanceClassification]
 
-#: How many characters of a model's ``risk_tier`` the failure note quotes before cutting it
-#: short with an ellipsis. See the module docstring for why a value is quoted at all.
+#: How many characters of the ``repr`` of a model's ``risk_tier`` the failure note keeps before
+#: cutting it short with an ellipsis (the opening quote counts). See the module docstring for
+#: why a value is quoted at all.
 _TIER_PREVIEW = 40
 
 
@@ -320,7 +331,7 @@ def sweep_governance_agreement(
                 else:
                     seam_failures += 1
                     cycle_matches.append(False)
-                    # NOT a laxer miss: no tier was predicted. See the module
+                    # NOT a laxer miss: no usable tier was predicted. See the module
                     # docstring — this is the zero-tolerance row the whole item
                     # exists to keep clean.
                     risk_acceptable.append(False)

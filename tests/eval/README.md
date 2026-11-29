@@ -198,11 +198,15 @@ ranked, so `governance_sweep` raises `IntakeLLMError` for it inside the retried 
 is retried, then **scored** a non-agreement (counted in `seam_failures`), never excluded
 and never a laxer-tier miss. Before this it aborted the whole sweep with a bare
 `KeyError`. Only the *prediction* is checked: a bad tier in a corpus *reference* is a
-harness bug and still raises. The note quotes up to 40 characters of the value. A
-provider that always emits one reports `governance_laxer_miss = 0` and fails
-`governance_cycle_time_agreement` at 0.0, the row that can see it. `interview_sweep`
-excludes the same error instead, as the table above says (a sample there is a whole
-interview). The sweep's module docstring argues each choice.
+harness bug, and the scorer still raises `KeyError` for it. The note quotes the first 40
+characters of the value's `repr` (the quotes count). A provider that always emits one
+reports `governance_laxer_miss = 0` and fails `governance_cycle_time_agreement` at 0.0, the
+row that can see it. Against a valid laxer tier (zero tolerance) the price is that one bad
+sample is an ordinary miss on the 0.90 bar: over the default 25 samples two cost the row
+nothing and three fail it. `seam_failures` pools these with unparseable replies; only the
+notes tell them apart. `interview_sweep` excludes the same error instead, as the table
+above says (a sample there is a whole interview). The sweep's module docstring argues each
+choice.
 
 **Two asymmetries to know when reading a number.** (1) An exclusion shrinks a
 *rate*'s numerator and denominator together, leaving it unbiased — but

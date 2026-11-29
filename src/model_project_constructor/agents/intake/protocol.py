@@ -99,8 +99,9 @@ class IntakeLLMClient(Protocol):
 class IntakeLLMError(RuntimeError):
     """A response cannot be used: raised by concrete LLM clients when it cannot be parsed, and by
     the graph's ``_store`` when what it holds cannot be checkpointed (an integer past 64 bits, a
-    lone surrogate, nesting past the serializer's limit). Eval sweeps retry it; on exhaustion the
-    interview sweep excludes the sample and the governance sweep scores it a non-agreement."""
+    lone surrogate, nesting past the serializer's limit). The interview and governance eval sweeps
+    retry it; on exhaustion the interview sweep excludes the sample and the governance sweep
+    scores it a non-agreement."""
 
 
 def coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value: Any) -> _T:
