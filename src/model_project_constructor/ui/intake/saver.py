@@ -27,9 +27,15 @@ dict before it is stored. That covers a caller who builds the graph with a saver
 a dict, from before the fix, and a shape a future library reads that ``_store`` does not know to
 refuse.
 
-``refuse_a_saver_that_revives`` runs when the saver is built and asks the saver itself, with probes
-whose effect is observable and harmless, so a library release that moves or renames a reader stops
-the web UI from starting instead of quietly reopening the hole.
+``build_inert_saver`` is how the web UI gets its saver, and it checks before it hands one over.
+The check (``refuse_a_saver_that_revives``) does not look at an attribute: it builds a throwaway
+saver of the same class on an in-memory database and measures what the saver's **own** ``put``,
+``get_tuple`` and ``list`` do with four harmless dicts the library's readers act on, so whatever a
+release calls its reader, wherever it builds it (even in ``setup``), a saver that reads a stored
+dict back as anything but the dict stops the web UI from starting. An earlier version of this check
+probed ``jsonplus_serde``, the attribute the subclass sets itself, and so could not have noticed a
+rename (Session 319's review, three lenses). What it still reads directly is the reader of a value
+stored as ``"json"`` (``serde.loads_typed``), which ``put`` cannot be made to produce.
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
+from langgraph.checkpoint.base import empty_checkpoint
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 
@@ -82,33 +89,66 @@ def _revives(read: Callable[[bytes], Any]) -> bool:
     return False
 
 
-def refuse_a_saver_that_revives(saver: Any) -> None:
-    """Raise ``RuntimeError`` unless both of ``saver``'s JSON readers give a stored dict back as it
-    was written: the metadata reader (``jsonplus_serde``) and the reader of a value stored as
-    ``"json"`` (``serde.loads_typed``). A saver with no ``jsonplus_serde`` is refused as well: its
-    metadata reader is somewhere this cannot see."""
-    metadata_reader = getattr(saver, "jsonplus_serde", None)
-    if metadata_reader is None:
-        raise RuntimeError(
-            "the checkpoint saver has no 'jsonplus_serde': this library release reads a "
-            "checkpoint's metadata somewhere this check cannot see, and a stored dict may be "
-            "turned back into a call. Refusing to start."
-        )
-    readers: dict[str, Callable[[bytes], Any]] = {
-        "the metadata": metadata_reader.loads,
-        "a value stored as JSON": lambda data: saver.serde.loads_typed(("json", data)),
-    }
-    for name, read in readers.items():
-        if _revives(read):
+def _acts_on_a_round_trip(saver: Any) -> str | None:
+    """What the saver's own ``put``, ``get_tuple`` and ``list`` do to each probe stored as a node's
+    write: the name of the read that gave it back as anything but the dict (or raised), else
+    ``None``. ``saver`` must be on a database of its own."""
+    saver.setup()
+    for number, probe in enumerate(_PROBES):
+        value = json.loads(probe)
+        config = {"configurable": {"thread_id": f"probe-{number}", "checkpoint_ns": ""}}
+        metadata = {"source": "loop", "step": 1, "writes": {"probe": value}, "parents": {}}
+        saver.put(config, empty_checkpoint(), metadata, {})
+        latest = {"configurable": {"thread_id": f"probe-{number}"}}
+        reads: dict[str, Callable[[Any], Any]] = {
+            "get_tuple": lambda cfg: saver.get_tuple(cfg),
+            "list": lambda cfg: next(iter(saver.list(cfg)), None),
+        }
+        for name, read in reads.items():
+            try:
+                got = read(latest)
+                gave = got.metadata["writes"]["probe"]
+            except Exception:  # noqa: BLE001 - a read that raises on a stored dict is acting on it
+                return name
+            if gave != value:
+                return name
+    return None
+
+
+def refuse_a_saver_that_revives(make: Callable[[sqlite3.Connection], Any]) -> None:
+    """Raise ``RuntimeError`` unless a saver made by ``make`` reads a stored dict back as it was
+    written, by every route this can reach.
+
+    ``make(connection)`` is called once, on a throwaway in-memory database that is closed
+    afterwards, so nothing is written to the real one. The route a checkpoint's metadata takes is
+    measured through the saver's own ``put`` / ``get_tuple`` / ``list`` (the metadata is where a
+    node's output is read back with the reviver); the route of a value stored as ``"json"`` is
+    read directly from ``serde.loads_typed``.
+    """
+    probe_connection = sqlite3.connect(":memory:", check_same_thread=False)
+    try:
+        saver = make(probe_connection)
+        read = _acts_on_a_round_trip(saver)
+        if read is not None:
             raise RuntimeError(
-                f"the checkpoint saver turns a stored dict back into a call, a variable read or an "
-                f"error when it reads {name}. Refusing to start: a model's reply can write such a "
-                f"dict (see ui/intake/saver.py)."
+                "the checkpoint saver turns a stored dict back into a call, a variable read or an "
+                f"error when it reads the metadata ({read}). Refusing to start: a model's reply "
+                "can write such a dict (see ui/intake/saver.py)."
             )
+        if _revives(lambda data: saver.serde.loads_typed(("json", data))):
+            raise RuntimeError(
+                "the checkpoint saver turns a stored dict back into a call, a variable read or an "
+                "error when it reads a value stored as JSON. Refusing to start: a model's reply "
+                "can write such a dict (see ui/intake/saver.py)."
+            )
+    finally:
+        probe_connection.close()
 
 
 class InertSqliteSaver(SqliteSaver):
-    """A ``SqliteSaver`` whose every JSON reader is inert, checked when it is built.
+    """A ``SqliteSaver`` whose every JSON reader is inert. Build it with ``build_inert_saver``,
+    which checks it first (the library's own ``from_conn_string`` builds a plain ``SqliteSaver``
+    on releases 2.0.0 and 2.0.1, so it is not the way to one).
 
     A database written by the stock saver reads back the same: the checkpoint, the channel values
     and the pending writes are msgpack and are read as before, and a dict that was stored as JSON
@@ -119,4 +159,10 @@ class InertSqliteSaver(SqliteSaver):
         super().__init__(conn, serde=InertJsonSerializer())
         # Built inside ``SqliteSaver.__init__``, not taken as an argument: see the module docstring.
         self.jsonplus_serde = InertJsonSerializer()
-        refuse_a_saver_that_revives(self)
+
+
+def build_inert_saver(conn: sqlite3.Connection) -> InertSqliteSaver:
+    """An ``InertSqliteSaver`` on ``conn``, after checking that this library release's saver, built
+    the same way, does not revive (``refuse_a_saver_that_revives``)."""
+    refuse_a_saver_that_revives(InertSqliteSaver)
+    return InertSqliteSaver(conn)

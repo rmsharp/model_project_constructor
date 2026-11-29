@@ -4,8 +4,8 @@ Phase 3B of architecture-plan. The compiled intake graph from Phase 3A is
 reused verbatim (``build_intake_graph``); this module only adds the pieces
 that make it drivable one HTTP request at a time:
 
-* a shared ``SqliteSaver`` (``InertSqliteSaver``: it never turns a stored dict back into a
-  call, see ``saver.py``) so interview state survives server restart,
+* a shared ``SqliteSaver`` (an ``InertSqliteSaver`` from ``build_inert_saver``: it never turns a
+  stored dict back into a call, see ``saver.py``) so interview state survives server restart,
 * a per-session compiled graph bound to a per-session LLM client (via a
   factory the app owns),
 * ``start_session`` / ``resume_session`` primitives that advance the graph
@@ -35,7 +35,7 @@ from model_project_constructor.agents.intake import (
 )
 from model_project_constructor.agents.intake.protocol import IntakeLLMClient
 from model_project_constructor.schemas.v1.intake import IntakeReport
-from model_project_constructor.ui.intake.saver import InertSqliteSaver
+from model_project_constructor.ui.intake.saver import build_inert_saver
 
 LLMFactory = Callable[[str], IntakeLLMClient]
 
@@ -84,7 +84,7 @@ class IntakeSessionStore:
         # connection, so we guard every call with a reentrant lock.
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._lock = threading.RLock()
-        self._saver = InertSqliteSaver(self._conn)
+        self._saver = build_inert_saver(self._conn)
         self._saver.setup()
         self._graphs: dict[str, Any] = {}
         self._llms: dict[str, IntakeLLMClient] = {}
