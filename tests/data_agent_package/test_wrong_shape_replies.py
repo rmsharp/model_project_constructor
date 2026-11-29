@@ -17,11 +17,12 @@ inventory); nothing about what a builder accepts.
 **What these tests hold, and what they leave alone on purpose.** The fix must not change what is
 accepted. The builders coerce leniently (``str(5)`` is ``"5"``; ``[str(x) for x in "ab"]`` is two
 letters; ``float("0.5")`` is a score; an empty object or text as a group of checks is an empty
-group), and the eval sweeps' verdicts were measured through that leniency: narrowing it would change
-the instrument, not fix a crash. So the differential here is against the builders as they stood,
-written out below (``_old_*``), for every field, every shape and every builder: a reply the old
-builder refused must now end as exactly ``LLMParseError`` and a reply it built must build exactly
-what it built. The lenient acceptances are not endorsed by this file.
+group). The intake sweeps were measured through the same leniencies (``BACKLOG.md``, the Larkspur
+item, point (i); nothing here measures the data agent's): narrowing it is the operator's call and
+would change the instrument, not fix a crash. So the differential here is against the builders as
+they stood, written out below (``_old_*``), for every field, every shape and every builder: a
+reply the old builder refused must now end as exactly ``LLMParseError`` and a reply it built must
+build exactly what it built. The lenient acceptances are not endorsed by this file.
 
 Layers: the premise (the old builders refuse, and in exactly these slots), the grid (every field,
 shape, absent key and element; the result types' fields cannot outgrow it), the message and the
@@ -52,6 +53,7 @@ from model_project_constructor_data_agent.anthropic_client import (
     LLMParseError,
     _coerce_field,
     _object,
+    _score,
     _texts,
 )
 from model_project_constructor_data_agent.bedrock_client import BedrockLLMClient
@@ -242,6 +244,14 @@ SHAPES: list[tuple[str, Any]] = [
     ("text-high", "high"),
     ("text-false", "false"),
     ("text-padded", "  x  "),
+    # Values the lenient coercions must hand back unchanged: a float with many digits (rounding),
+    # a negative zero (``+ 0.0``), a long list (capping), a long text (truncating).
+    ("float-many-digits", 0.123456789012345678),
+    ("neg-zero", -0.0),
+    ("list-of-thirty", [f"e{i}" for i in range(30)]),
+    ("long-text", "x" * 6000 + " tail"),
+    ("list-of-long-texts", ["y" * 6000, "z"]),
+    ("text-leading-zeros", "007"),
     ("nested-50", json.loads("[" * 50 + "]" * 50)),
     ("nested-200", json.loads("[" * 200 + "]" * 200)),
     # An integer past the range of a float, which JSON can write: ``float()`` raises OverflowError.
@@ -270,8 +280,6 @@ class Builder:
     optional: dict[str, Any]
     old: Callable[[Any], Any]
     call: Callable[[AnthropicLLMClient], Any]
-    #: The one built element (or the object) of a result.
-    pick: Callable[[Any], Any]
     result_type: type
 
 
@@ -292,7 +300,6 @@ BUILDERS = [
         optional={"inventory_entries_used": []},
         old=_old_primary_queries,
         call=lambda c: c.generate_primary_queries(REQ),
-        pick=lambda r: r[0],
         result_type=PrimaryQuerySpec,
     ),
     Builder(
@@ -309,7 +316,6 @@ BUILDERS = [
         optional={},
         old=_old_quality_checks,
         call=lambda c: c.generate_quality_checks(REQ, [SPEC]),
-        pick=lambda r: r[0][0],
         result_type=QualityCheckSpec,
     ),
     Builder(
@@ -327,7 +333,6 @@ BUILDERS = [
         optional={},
         old=_old_summary,
         call=lambda c: c.summarize(REQ, [SPEC], [[]], db_executed=True),
-        pick=lambda r: r,
         result_type=SummaryResult,
     ),
     Builder(
@@ -348,7 +353,6 @@ BUILDERS = [
         optional={},
         old=_old_datasheet,
         call=lambda c: c.generate_datasheet(REQ, SPEC),
-        pick=lambda r: r,
         result_type=Datasheet,
     ),
     Builder(
@@ -361,7 +365,6 @@ BUILDERS = [
         optional={},
         old=_old_baseline,
         call=lambda c: c.generate_baseline_query(REQ, "m", "d", "w"),
-        pick=lambda r: r,
         result_type=BaselineQuerySpec,
     ),
     Builder(
@@ -378,7 +381,6 @@ BUILDERS = [
         optional={},
         old=_old_rankings,
         call=lambda c: c.rank_candidate_tables(ENTRIES, "ctx"),
-        pick=lambda r: r[0],
         result_type=TableRanking,
     ),
 ]
@@ -499,6 +501,7 @@ REFUSING = {
 
 
 def test_the_premise_the_old_builders_refuse_in_exactly_these_slots() -> None:
+    assert len(SHAPES) >= 39, "the shape set shrank: the grid sees less than it did"
     for b in BUILDERS:
         found: dict[str, set[str]] = {}
         for cell_id, value in _cells(b):
@@ -548,7 +551,7 @@ def test_every_cell_is_built_as_it_was_or_refused_by_the_parse_error(b: Builder)
             if old_class == "KeyError":
                 ok = "missing key" in message
             else:
-                ok = "has the wrong shape" in message or "expected JSON object" in message
+                ok = "has the wrong shape" in message or "expected JSON" in message
             if new.__cause__ is not None and type(new.__cause__).__name__ != old_class:
                 ok = False
             if not ok:
@@ -717,7 +720,102 @@ MESSAGES = [
         "rank_candidate_tables[1]: 'relevance_score' has the wrong shape: got int (OverflowError)",
         id="rank-score-too-wide-for-a-float",
     ),
+    pytest.param(
+        "generate_datasheet",
+        {k: v for k, v in SHEET.items() if k != "uses"},
+        "generate_datasheet: missing key 'uses'",
+        id="datasheet-missing-key",
+    ),
+    pytest.param(
+        "rank_candidate_tables",
+        [RANK, {k: v for k, v in RANK.items() if k != "relevance_reason"}],
+        "rank_candidate_tables[1]: missing key 'relevance_reason'",
+        id="rank-missing-key-second-element",
+    ),
+    pytest.param(
+        "generate_primary_queries",
+        [PRIMARY, PRIMARY, {**PRIMARY, "inventory_entries_used": 7}],
+        "generate_primary_queries[2]: 'inventory_entries_used' has the wrong shape: "
+        "got int (TypeError)",
+        id="primary-third-element",
+    ),
+    pytest.param(
+        "rank_candidate_tables",
+        [RANK, RANK, {**RANK, "relevance_score": None}],
+        "rank_candidate_tables[2]: 'relevance_score' has the wrong shape: got NoneType (TypeError)",
+        id="rank-third-element",
+    ),
+    pytest.param(
+        "generate_quality_checks",
+        [[QC], [QC, QC, "x"]],
+        "generate_quality_checks[1][2]: expected JSON object, got str",
+        id="qc-second-group-third-check",
+    ),
+    pytest.param(
+        "generate_quality_checks",
+        [[QC], [QC], [{"check_name": "c"}]],
+        "generate_quality_checks[2][0]: missing key 'check_sql'",
+        id="qc-third-group-missing-key",
+    ),
+    pytest.param(
+        "generate_quality_checks",
+        [[QC], None],
+        "generate_quality_checks[1]: 'group' has the wrong shape: got NoneType (TypeError)",
+        id="qc-second-group-null",
+    ),
+    pytest.param(
+        "generate_quality_checks",
+        [QC, QC],
+        "generate_quality_checks[0]: expected JSON array, got dict",
+        id="qc-flat-reply",
+    ),
+    pytest.param(
+        "generate_quality_checks",
+        [[QC], "abc"],
+        "generate_quality_checks[1]: expected JSON array, got str",
+        id="qc-text-for-a-group",
+    ),
+    pytest.param(
+        "summarize",
+        {**SUMMARY, "confirmed_expectations": None, "data_quality_concerns": None},
+        "summarize: 'confirmed_expectations' has the wrong shape: got NoneType (TypeError)",
+        id="summarize-two-faults-the-first-is-named",
+    ),
 ]
+
+
+@pytest.mark.parametrize("b", BUILDERS, ids=_id)
+def test_a_reply_missing_its_first_and_last_keys_names_the_first(b: Builder) -> None:
+    """The fields are read in the order the result type declares them, so the first fault a reply
+    has is the one named; reordering a constructor's keyword arguments changes what an operator
+    is told."""
+    keys = list(b.base)
+    reply = b.wrap({k: v for k, v in b.base.items() if k not in (keys[0], keys[-1])})
+    with pytest.raises(LLMParseError) as refusal:
+        b.call(_client(json.dumps(reply)))
+    assert str(refusal.value) == f"{b.prefix}: missing key {keys[0]!r}"
+
+
+#: A reply of the wrong kind at the top: a list builder given an object or a text, an object builder
+#: given a list or a text. The refusals are older than this change; held here because the grid
+#: always sends the right kind at the top, and one of them (the baseline's) was sent by nothing.
+TOP_LEVEL = [
+    pytest.param(b, bad, f"{b.name}: expected JSON {kind}, got {got}", id=f"{b.name}-{got}")
+    for b in BUILDERS
+    for kind, bads in (("array", ({"a": 1}, "text")) if b.extras else ("object", ([1], "text")),)
+    for bad in bads
+    for got in (type(bad).__name__,)
+]
+
+
+@pytest.mark.parametrize("b, bad, message", TOP_LEVEL)
+def test_a_reply_of_the_wrong_kind_at_the_top_is_refused_with_the_part_named(
+    b: Builder, bad: Any, message: str
+) -> None:
+    with pytest.raises(LLMParseError) as refusal:
+        b.call(_client(json.dumps(bad)))
+    assert type(refusal.value) is LLMParseError
+    assert str(refusal.value) == message
 
 
 @pytest.mark.parametrize("name, reply, message", MESSAGES)
@@ -737,7 +835,7 @@ def test_the_cause_is_chained_where_there_is_one(name: str, reply: Any, message:
     cause = refusal.value.__cause__
     if "missing key" in message:
         assert type(cause) is KeyError
-    elif "expected JSON object" in message:
+    elif "expected JSON" in message:
         assert cause is None
     else:
         expected = message.rsplit("(", 1)[1].rstrip(")")
@@ -745,9 +843,15 @@ def test_the_cause_is_chained_where_there_is_one(name: str, reply: Any, message:
 
 
 def test_an_optional_key_the_reply_lacks_is_the_default_it_was() -> None:
-    b = BY_NAME["generate_primary_queries"]
-    reply = b.wrap({k: v for k, v in b.base.items() if k != "inventory_entries_used"})
-    assert b.call(_client(json.dumps(reply)))[0].inventory_entries_used == []
+    seen = 0
+    for b in BUILDERS:
+        for field, default in b.optional.items():
+            reply = b.wrap({k: v for k, v in b.base.items() if k != field})
+            result = b.call(_client(json.dumps(reply)))
+            built = result[0] if isinstance(result, list) else result
+            assert getattr(built, field) == default, (b.name, field)
+            seen += 1
+    assert seen == 1, "the keys a reply may lack changed: say which, here and in the builders"
 
 
 def test_a_group_the_old_builder_took_as_empty_is_still_an_empty_group() -> None:
@@ -793,7 +897,8 @@ def test_the_message_never_carries_what_the_coercion_said(
     monkeypatch: pytest.MonkeyPatch, b: Builder
 ) -> None:
     """Held for every builder and every field. The chain's own text is the coercion's (here the
-    token; for a JSON value it is a type or a length, which the next test holds)."""
+    token; for a JSON value it names a type or says nothing about the value, and the test after
+    this one holds that no piece of a quoted token reaches the message or the chain)."""
     for field, kind in b.kinds.items():
         parsed = b.wrap({**b.base, field: _Leaky()})
         with pytest.raises(LLMParseError) as refusal:
@@ -809,9 +914,25 @@ def test_the_message_never_carries_what_the_coercion_said(
 QUOTING = (SECRET, [SECRET], [[SECRET, SECRET]], {"k": SECRET}, [{"k": SECRET}])
 
 
+def _everything_reachable(exc: BaseException) -> str:
+    """The text and arguments of every exception reachable from ``exc`` through ``__cause__`` or
+    ``__context__``, whatever ``__suppress_context__`` says: what a formatter that walks the graph
+    itself (a structured-log handler, say) would print, which ``traceback`` does not."""
+    seen: list[BaseException] = []
+    todo: list[BaseException | None] = [exc]
+    while todo:
+        e = todo.pop()
+        if e is None or any(e is s for s in seen):
+            continue
+        seen.append(e)
+        todo += [e.__cause__, e.__context__]
+    return "\n".join(f"{type(e).__name__}: {e} {e.args!r}" for e in seen)
+
+
 def test_nothing_of_a_refused_json_value_is_printed_by_the_message_or_the_builtin_chain() -> None:
-    """No six-character piece of the token appears in the message or the printed chain, so a
-    credential cut at any point is not there either. The one field a quoting text can be refused
+    """No six-character piece of the token appears in the message, the printed chain or anything
+    reachable from the exception, so a credential cut at any point is not there either. The one
+    field a quoting text can be refused
     in is ``relevance_score`` (``float("sk-...")`` quotes it, which is why ``_score`` exists); the
     rest of what a reply can get wrong is an element, a group or a key, held here too."""
     pieces = {SECRET[i : i + 6] for i in range(len(SECRET) - 5)}
@@ -823,7 +944,7 @@ def test_nothing_of_a_refused_json_value_is_printed_by_the_message_or_the_builti
             call()
         except LLMParseError as exc:
             refused += 1
-            shown = "".join(traceback.format_exception(exc))
+            shown = "".join(traceback.format_exception(exc)) + _everything_reachable(exc)
             leaked = [p for p in pieces if p in shown]
             assert not leaked, (where, leaked)
 
@@ -875,6 +996,25 @@ def test_the_helper_alone_refuses_the_four_classes_and_passes_everything_else_th
         with pytest.raises(cls):
             _coerce_field("where", "field", _boom(cls), "v")
     assert _coerce_field("where", "field", float, "0.5") == 0.5
+
+
+def test_score_is_float_but_a_text_that_is_no_number_does_not_quote_itself() -> None:
+    """``_score`` accepts and refuses exactly what ``float()`` does; the one change is the text of
+    the ``ValueError``, which carries no context either, so nothing walking the exception's graph
+    (not only ``traceback``, which honours ``from None``) finds the reply's text."""
+    for ok in (0.5, 1, True, "0.5", " 7 ", "1e3", "nan", "inf", -0.0, 10**300):
+        assert repr(_score(ok)) == repr(float(ok))
+    for bad in (SECRET, "", "high", "1,5", "0x10"):
+        with pytest.raises(ValueError, match="^not a number$") as refusal:
+            _score(bad)
+        assert refusal.value.__cause__ is None
+        assert refusal.value.__context__ is None
+        assert not refusal.value.__suppress_context__ or refusal.value.__context__ is None
+    for bad in (None, [1], {"a": 1}):
+        with pytest.raises(TypeError):
+            _score(bad)
+    with pytest.raises(OverflowError):
+        _score(10**400)
 
 
 def test_the_helpers_that_coerce_do_what_the_old_expressions_did() -> None:

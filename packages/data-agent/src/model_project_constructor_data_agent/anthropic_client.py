@@ -144,10 +144,11 @@ class LLMParseError(ValueError):
 
 _T = TypeVar("_T")
 
-#: What the coercion of one field of a reply raises for a shape it cannot take: ``str()``,
-#: ``float()`` and iteration raise ``TypeError`` for a value of the wrong kind and ``ValueError``
-#: for a text that is no number; ``RecursionError`` is ``str()`` of a value nested past what it can
-#: print (Python 3.14 and later: ``json.loads`` reads about 116,000 levels and ``str()`` prints
+#: What the coercion of one field of a reply raises for a shape it cannot take: ``float()`` and
+#: iteration raise ``TypeError`` for a value of the wrong kind, and ``float()`` raises
+#: ``ValueError`` for a text that is no number; ``str()`` of a JSON value raises nothing but
+#: ``RecursionError``, for a value nested past what it can print (Python 3.14 and later, where
+#: ``json.loads`` reads more levels than ``str()`` prints: 3.14.8 reads about 116,000 and prints
 #: about 70,000); ``OverflowError`` is ``float()`` of an integer past the range of a float, which
 #: JSON can write (``relevance_score`` as a 400-digit integer). The intake twin
 #: (``agents/intake/protocol.py``, ``coerce_field``) translates the first three: none of its
@@ -175,10 +176,10 @@ def _coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value:
     names the part of the reply (``where``), the field and the Python type of the value (``str``,
     ``int``, ``NoneType``) and the class the coercion raised, never the value or the exception's
     text, because a reply can quote a token. The exception is chained as ``__cause__``, and the
-    cause's own text names a type or a length for every coercion the builders pass (``_score``
-    exists because ``float()`` of a text is the one that quotes it). The message is the intake
-    helper's, word for word (``tests/data_agent_package/test_wrong_shape_replies.py``
-    holds the two together).
+    cause's own text names a type, or says nothing about the value, for every coercion the
+    builders pass (``_score`` exists because ``float()`` of a text is the one that quotes it). The
+    message is the intake helper's, word for word
+    (``tests/data_agent_package/test_wrong_shape_replies.py`` holds the two together).
     """
     try:
         return make(value)
@@ -192,13 +193,17 @@ def _coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value:
 def _score(value: Any) -> float:
     """``float(value)``, with one change: a text that is no number says so without quoting itself.
     ``float("abc")`` raises ``ValueError("could not convert string to float: 'abc'")``, which holds
-    the reply's text, and that text rides in the chained cause into any traceback or log that
-    prints the chain (a reply can quote a token). Every other coercion of a field here raises a
-    message that names a type or a length. What is accepted and what is refused is ``float()``'s."""
+    the reply's text, and that text would ride in the chained cause into any traceback or log that
+    prints the chain (a reply can quote a token). The new error is raised after the ``except``
+    block, not inside it, so it carries no ``__context__`` either: ``from None`` would hide the
+    original from ``traceback`` and leave it reachable for a formatter that walks the chain
+    itself. Every other coercion of a field here raises a message that names a type or says
+    nothing about the value. What is accepted and what is refused is ``float()``'s."""
     try:
         return float(value)
     except ValueError:
-        raise ValueError("not a number") from None
+        pass
+    raise ValueError("not a number")
 
 
 def _texts(value: Any) -> list[str]:
@@ -238,13 +243,19 @@ def _primary_query(where: str, element: Any) -> PrimaryQuerySpec:
 
 def _quality_checks(where: str, group: Any) -> list[QualityCheckSpec]:
     """One inner array of ``generate_quality_checks``' reply: the checks of one primary query.
-    The group is iterated as it always was (``list(...)``, so an empty object or text is an empty
-    group and a non-empty one is refused through its first entry, not here)."""
+    The group is iterated as it always was (``list(...)``), so an empty object or text is an empty
+    group. A non-empty object or text is refused here, as it was (its first entry was no object),
+    with a message that says what the reply holds: a model that writes the check objects one level
+    too shallow (a flat array) is the likeliest mistake of this builder, and iterating that object
+    would name a position the reply does not have."""
+    if isinstance(group, (dict, str)) and group:
+        raise LLMParseError(f"{where}: expected JSON array, got {type(group).__name__}")
     entries = _coerce_field(where, "group", list, group)
     return [_quality_check(f"{where}[{j}]", qc) for j, qc in enumerate(entries)]
 
 
 def _quality_check(where: str, element: Any) -> QualityCheckSpec:
+    """One check of a group: an object with the three keys, each coerced to text."""
     qc = _object(where, element)
     try:
         return QualityCheckSpec(
@@ -257,6 +268,7 @@ def _quality_check(where: str, element: Any) -> QualityCheckSpec:
 
 
 def _table_ranking(where: str, element: Any) -> TableRanking:
+    """One element of ``rank_candidate_tables``' reply; the score goes through ``_score``."""
     item = _object(where, element)
     try:
         return TableRanking(

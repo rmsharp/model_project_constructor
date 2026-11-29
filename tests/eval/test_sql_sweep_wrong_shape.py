@@ -85,12 +85,17 @@ def test_a_quality_check_reply_missing_a_key_scores_only_the_quality_check(
     assert replies == []
 
 
-def test_a_primary_reply_of_the_wrong_shape_for_a_field_is_a_miss_too(
+def test_a_primary_reply_that_holds_no_object_is_a_miss_too(
     seeded_pc_db: ReadOnlyDB,
 ) -> None:
-    """The other half of the class change: not a missing key but a list where the model should
-    have written an object (the old builder's ``TypeError``)."""
+    """The other half of the class change: not a missing key but an element that is not an object
+    (the old builder's ``TypeError``: here an array holding a text where an object belongs)."""
     replies = [json.dumps(["not an object"])] * 3
     result = sweep_sql_capabilities(_one_case(), _client(replies), seeded_pc_db, n_samples=1)
     assert result.parse_failures == 1
     assert result.parse_results == [False]
+    assert result.exec_results == [False]
+    assert result.qc_results == [False]
+    assert result.excluded_transient == 0
+    assert result.transient_retries == 2
+    assert replies == []
