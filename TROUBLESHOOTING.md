@@ -153,8 +153,13 @@ for q in report.primary_queries:
   (`BadRequestError` is any 400, `AuthenticationError` a rejected key,
   `RateLimitError`, `APIConnectionError`); `LLMParseError` is a reply or an
   `opencode` run the client could not use, and several different causes share
-  that name (among them the `opencode` version the client appends to two of its
-  messages); `KeyError` is usually a reply with the wrong fields; `AttributeError`
+  that name (among them a reply of the wrong shape, since Session 321: a key the
+  model left out, a null or a number where a list or a text belongs, an element
+  that is not an object; and the `opencode` version the client appends to two of
+  its messages). `KeyError` and `TypeError` used to be such a reply; the shipped
+  clients no longer raise them for one, so they now mean a custom `LLMClient` or
+  a defect, and a `DataReport.json` saved before Session 321 may read `KeyError`
+  for a reply with the wrong fields. `AttributeError`
   can be a 200 reply that is not a Messages API reply at all, such as a proxy's
   login page. This code records neither the message nor the node that raised
   (LangSmith tracing, if the environment turns it on, exports the message to its

@@ -540,8 +540,12 @@ curated-producer example.
   `DataReport(status="EXECUTION_FAILED")`. (Before Session 280 only the graph was
   inside the handler, so a model reply the report could not be built from raised
   out of `run`.)
-- `AnthropicLLMClient` raises `LLMParseError` on unparseable Claude output;
-  this propagates through the outer boundary and becomes `EXECUTION_FAILED`.
+- `AnthropicLLMClient` raises `LLMParseError` on unparseable Claude output, and
+  (since Session 321) on JSON of the wrong shape: a key left out, a null or a
+  number where a list or a text belongs, an element that is not an object. The
+  message names the part, the field and the type found, never the value. This
+  propagates through the outer boundary and becomes `EXECUTION_FAILED`. The
+  Bedrock and OpenCode clients inherit it.
 - **The report names such an exception's class and never what it said.**
   `summary` reads `Data Agent run failed: graph crashed: <ExceptionClass>` and
   that is the only `data_quality_concerns` entry; a reply the report could not be

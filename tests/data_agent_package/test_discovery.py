@@ -1330,7 +1330,13 @@ class TestRankingFailureKeepsEntries:
             (lambda entries: [{"fully_qualified_name": "main.claims"}], "AttributeError"),
             (lambda entries: ["main.claims"], "AttributeError"),
         ],
-        ids=["parse-error", "wrong-keys", "rankings-none", "rankings-dicts", "rankings-strings"],
+        ids=[
+            "parse-error",
+            "custom-client-keyerror",
+            "rankings-none",
+            "rankings-dicts",
+            "rankings-strings",
+        ],
     )
     def test_ranking_failure_keeps_every_entry_unranked(
         self, behaviour: Any, type_name: str
