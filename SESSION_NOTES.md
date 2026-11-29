@@ -80,6 +80,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 322 Did
+**Deliverable:** **The sixteenth trim of `SESSION_NOTES.md` (IN PROGRESS):** the live file is 206,487 B against the 196,608 B trigger (`CLAUDE.md`'s trim bullets), so the oldest records move, as a pure byte slice, into a new write-once shard under `docs/architecture-history/` with its own proof, and the live file is cut back to at most 98,304 B. Session 314's record (the fifteenth trim) and `git show 00d9abe` are the worked precedent; the duties are in Session 315's record, gotcha 6. Claim, trim and close-out are three commits and the trim commit carries no record edit. The operator chose the area at a picker (the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (the nearest; the trim authors a proof script).
+**Started:** 2026-11-29
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 321 Did
 **Deliverable:** **The data agent's builders end a model reply of the wrong shape as `LLMParseError` — COMPLETE: all six builders of `AnthropicLLMClient` (`generate_primary_queries`, `generate_quality_checks`, `summarize`, `generate_datasheet`, `generate_baseline_query`, `rank_candidate_tables`; the Bedrock and OpenCode clients inherit them) send each coercion of one field through the wheel's own `_coerce_field`, which turns `TypeError`, `ValueError`, `RecursionError` and `OverflowError` from that one coercion into `LLMParseError` naming the part (with a position), the field, the value's Python type and the exception's class, never the value or its text; a missing key and an element that is not an object end the same way. What each coercion accepts is unchanged.** The item named two call sites (`:203-215`, `:401`); the reproduction grid found the other four, and a fourth class the intake helper does not translate (`float()` of a 400-digit integer: `OverflowError`). The operator chose the area and then the item at two pickers (each the recommended option), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-29 · **Completed:** 2026-11-29 (ledger-entry time).

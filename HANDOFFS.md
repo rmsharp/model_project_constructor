@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S322
+date: 2026-11-29
+status: pending
+active_task: The sixteenth trim of SESSION_NOTES.md: the live file is 206,487 B against the 196,608 B trigger, so the oldest records move, as a pure byte slice, into a new write-once shard under docs/architecture-history/ with its own proof, and the live file is cut back to at most 98,304 B (CLAUDE.md's trim bullets; Session 314's record, the fifteenth trim, and git show 00d9abe are the worked precedent; the duties are in Session 315's record, gotcha 6). Claim, trim and close-out are three commits; the trim commit carries no record edit. Session claimed; work begins.
+```
+
+```handoff
 session: S321
 date: 2026-11-29
 status: complete
