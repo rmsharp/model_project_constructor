@@ -108,11 +108,14 @@ def coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value: 
     A reply is JSON a model wrote, so a field can have any shape: ``"model_solution": "text"``,
     ``null``, a number, a list of non-text. The builders coerce each field to the type the report
     wants (``dict(...)``, ``[str(x) for x in ...]``, ``str(...)``) and that raises ``TypeError``
-    or ``ValueError`` for a shape it cannot take, and ``RecursionError`` for a text nested past what
-    ``str()`` can print (Python 3.14 reads that deep in ``json.loads``; 3.13 refuses it earlier).
-    Nothing in the graph catches those, so they ended the run as a bare error: the web UI answered
-    HTTP 500 and an eval sweep, which retries and then scores or excludes an ``IntakeLLMError``,
-    aborted (Session 320, from ``BACKLOG.md``'s Larkspur item).
+    or ``ValueError`` for a shape it cannot take, and ``RecursionError`` for a value nested past
+    what ``str()`` can print (Python 3.14 and later: ``json.loads`` reads about 116,000 levels and
+    ``str()`` prints about 70,000; before 3.14 they fail at about the same depth, so a parsed reply
+    never holds such a value). Nothing in the graph catches those, so they ended the run as a bare
+    error, which an eval sweep (it retries and then scores or excludes an ``IntakeLLMError`` and
+    lets anything else abort the run) did not take for a bad reply (Session 320, from
+    ``BACKLOG.md``'s Larkspur item). What this changes is that class. The web UI and the CLI end a
+    failed node of any kind as they always did, with an HTTP 500 and a traceback; both are filed.
 
     Only those three classes are translated, and only from this one call: a ``KeyError`` for a key
     the reply lacks is the builder's own, and anything else is a defect that should surface. The

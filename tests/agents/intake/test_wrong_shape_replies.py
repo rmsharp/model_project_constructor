@@ -4,35 +4,41 @@
 reply of the wrong shape (``"model_solution": "text"``, ``null``, a number, a list of non-text)
 used to leave ``_build_draft`` and ``_build_governance`` as a bare ``TypeError`` or ``ValueError``,
 1,684 of the 1,690 crashes Session 318's differential left. Nothing in the intake graph catches
-either, so the web UI answered HTTP 500 and the CLI printed a traceback, and an eval sweep, which
-retries and then scores or excludes an ``IntakeLLMError`` and lets anything else abort the run,
-aborted a run that may be hours in. The same shape in a YAML fixture ended the same way, from the
-fixture client's twin of the builders.
+either, and an eval sweep, which retries and then scores or excludes an ``IntakeLLMError`` and lets
+anything else abort the run, aborted a run that may be hours in. The same shape in a YAML fixture
+ended the same way, from the fixture client's twin of the builders. **What changes is the class of
+the error, and so what a consumer that tells the classes apart does with it** (the sweeps; the
+pipeline script saves ``interview_aborted: IntakeLLMError`` where it saved ``ValueError``). What
+does not change: the web UI still answers HTTP 500 and reads ``not_started``, and the CLI still
+prints a traceback, for a failed node of any kind (``BACKLOG.md`` files both).
 
 The rule is one, in two places (``anthropic_client`` for a live reply and ``fixture`` for a canned
 one): **each coercion of one field of a reply goes through** ``protocol.coerce_field``, which turns
 what the coercion raises (``TypeError``, ``ValueError``, and ``RecursionError``, which Python 3.14
-raises for ``str()`` of a text nested past about 70,000 levels that its ``json.loads`` still reads)
-into ``IntakeLLMError`` naming the reply's part and the field.
+raises for ``str()`` of a value nested past about 70,000 levels while its ``json.loads`` still reads
+to about 116,000; both figures move by tens of levels with the depth of the stack they are asked
+from) into ``IntakeLLMError`` naming the reply's part and the field.
 
 **What these tests hold, and what they leave alone on purpose.** The fix must not change what is
 accepted. Both builders coerce leniently (``dict([["a", "b"]])`` is ``{"a": "b"}``; ``list("ab")``
 is two letters; ``bool("false")`` is true), and the eval sweeps' verdicts were measured through
 that leniency; narrowing it would change the instrument, not fix a crash. So the differential here
-is against the coercions as they stood, written out in ``OLD`` below: for every field, every shape
-and every client, a shape the old coercion refused must now be an ``IntakeLLMError`` and a shape it
-accepted must build exactly what it built. The lenient acceptances are filed in ``BACKLOG.md``;
+is against the coercions as they stood, written out in ``OLD_LIVE`` and ``OLD_FIXTURE`` below: for
+every field, every shape and every client, a shape the old coercion refused must now be an
+``IntakeLLMError`` and a shape it accepted must build exactly what it built, and a key the reply
+lacks is refused or defaulted as it was. The lenient acceptances are filed in ``BACKLOG.md``;
 nothing here endorses them.
 
 Layers: the premise (the old coercions do refuse, and exactly in the five fields the item names),
-the grid (every field, shape and client), the message and the chain, the deep text, the real graph
-with the real live client over a faked SDK and with a fixture, and two consumers of the error (the
-governance sweep and the pipeline script).
+the grid (every field, shape and client; the result types' fields cannot outgrow it), the message
+and the chain, the deep values, the real graph with the real live client over a faked SDK and with
+a fixture, and two consumers of the error (the governance sweep and the pipeline script).
 """
 
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import traceback
 from collections.abc import Callable
@@ -58,11 +64,11 @@ from model_project_constructor.agents.intake.protocol import (
     DraftReportResult,
     GovernanceClassification,
     IntakeLLMError,
+    NextQuestionResult,
     coerce_field,
 )
 from tests.agents.intake.test_anthropic_client import _ctx, _draft_payload, _gov_payload
 from tests.agents.intake.test_checkpoint_int import GOOD_DRAFT, QUESTION_REPLY, _live_agent
-from tests.json_limits import PAST_THE_PARSER
 
 # --- the coercions as they stood, and the shapes -------------------------------------------
 
@@ -141,10 +147,16 @@ SHAPES: list[tuple[str, Any]] = [
     ("list-of-null", [None]),
     ("list-of-object", [{"a": 1}]),
     ("list-of-pair", [["a", "b"]]),
+    ("list-of-number-pair", [[1, 2]]),  # a dict with a NUMBER for a key: JSON objects have none
     ("list-of-triple", [["a", "b", "c"]]),
     ("empty-object", {}),
     ("object", {"a": 1}),
     ("object-nested", {"a": {"b": [1, 2]}}),
+    ("text-false", "false"),
+    ("text-no", "no"),
+    ("text-padded", "  x  "),
+    ("list-with-empty-text", ["", "x"]),
+    ("list-of-six", ["a", "b", "c", "d", "e", "f"]),
     ("nested-50", json.loads("[" * 50 + "]" * 50)),
     ("nested-200", json.loads("[" * 200 + "]" * 200)),
 ]
@@ -286,6 +298,32 @@ CALLS = [
 ]
 
 
+#: The keys a reply may lack, with what the builder then uses; every other field is required and
+#: its absence is the builder's own ``IntakeLLMError`` ("missing key" / "missing field").
+OPTIONAL_DEFAULTS: dict[str, Any] = {
+    "missing_fields": [],
+    "value_measurement_plan": {},
+    "regulatory_frameworks": [],
+    "question": "",
+    "believe_enough_info": False,
+}
+
+
+def test_the_grid_holds_every_field_of_the_result_types() -> None:
+    """A field added to a result type must be added to the lists above and to both ``OLD`` tables,
+    or this goes red: the differential cannot hold a field it does not list."""
+    for cls, listed in (
+        (DraftReportResult, DRAFT_FIELDS),
+        (GovernanceClassification, GOVERNANCE_FIELDS),
+        (NextQuestionResult, QUESTION_FIELDS),
+    ):
+        assert {f.name for f in dataclasses.fields(cls)} == set(listed), cls.__name__
+    everything = {*DRAFT_FIELDS, *GOVERNANCE_FIELDS, *QUESTION_FIELDS}
+    assert set(OLD_LIVE) == everything
+    assert set(OLD_FIXTURE) == everything
+    assert set(OPTIONAL_DEFAULTS) <= everything
+
+
 def _id(call: Call) -> str:
     return f"{call.client}-{call.name}"
 
@@ -327,9 +365,35 @@ def test_every_field_of_every_shape_is_built_as_it_was_or_refused_by_the_intake_
         assert refused, "the grid refused nothing: it is not exercising the fix"
 
 
+@pytest.mark.parametrize("call", _grid())
+def test_a_key_the_reply_lacks_is_refused_or_defaulted_as_it_was(call: Call) -> None:
+    """Held beside the shapes because the change rewrote these very lines: swapping one
+    ``parsed["x"]`` for ``parsed.get("x")`` would change a refusal into an accepted default."""
+    wrong: list[str] = []
+    for field in call.fields:
+        payload = call.payload()
+        del payload[field]
+        try:
+            result = call.run(payload)
+        except IntakeLLMError as exc:
+            got: tuple[str, Any] = ("IntakeLLMError", str(exc))
+        except BaseException as exc:  # noqa: BLE001 - the class is what is reported
+            got = ("bare", type(exc).__name__)
+        else:
+            got = ("built", getattr(result, field))
+        if field in OPTIONAL_DEFAULTS:
+            ok = got == ("built", OPTIONAL_DEFAULTS[field])
+        else:
+            ok = got[0] == "IntakeLLMError" and f"'{field}'" in got[1] and "missing" in got[1]
+        if not ok:
+            wrong.append(f"{field}: {got!r}")
+    assert not wrong, "\n".join(wrong)
+
+
 # --- the message and the chain -----------------------------------------------------------------
 
-SECRET = "sk-ant-SECRET-0123456789"
+#: Shaped like a key, with no word in it that the source of this module or the library could spell.
+SECRET = "sk-ant-api03-Zq8Lm2Xv9Rt4Yb7Nc1Hd"
 
 #: (the part of the reply, how the builder is called, the prefix the message starts with)
 BUILDERS = [
@@ -357,21 +421,57 @@ def test_the_error_names_the_part_and_the_field_and_the_class_it_found(
         assert isinstance(refusal.value.__cause__, (TypeError, ValueError))
 
 
+class _Bomb:
+    """A value whose iteration raises with a token in the text, standing for a reply a gateway
+    echoed a key into. Every coercion of every field that can refuse iterates it."""
+
+    def __iter__(self) -> Any:
+        raise TypeError(SECRET)
+
+
 @pytest.mark.parametrize("build, payload, where", BUILDERS)
-def test_nothing_of_the_reply_is_printed_by_the_error_or_its_chain(
+def test_the_message_never_carries_what_the_coercion_said(
     build: Callable[[dict[str, Any]], Any], payload: Callable[[], dict[str, Any]], where: str
 ) -> None:
-    """A token a gateway echoes into a reply must not reach a log through the refusal (Sessions
-    276 to 278 closed the same hole for the exception's text)."""
-    for field in (f for f in CAN_REFUSE if f in payload()):
-        for bad in (SECRET, [SECRET], [[SECRET, SECRET, SECRET]], [SECRET, 1]):
-            try:
-                build({**payload(), field: bad})
-            except IntakeLLMError as exc:
-                shown = "".join(traceback.format_exception(exc))
-                assert SECRET not in shown, (field, bad, shown)
-            else:  # an accepted shape builds; the leak question is only about a refusal
-                pass
+    """Held for every builder and every field that can refuse, the governance ones included. The
+    chain's own text is the coercion's (here the token; for what ``dict()`` and iteration raise on
+    a JSON value it is a length or a type, which the next test holds)."""
+    fields = [f for f in CAN_REFUSE if f in payload()]
+    assert fields
+    for field in fields:
+        with pytest.raises(IntakeLLMError) as refusal:
+            build({**payload(), field: _Bomb()})
+        assert (
+            str(refusal.value) == f"{where}: {field!r} has the wrong shape: got _Bomb (TypeError)"
+        )
+        assert SECRET not in str(refusal.value)
+
+
+#: What a reply that quotes a key can put where an object belongs: the old coercion refuses each
+#: and says only a position or a length.
+QUOTING = (SECRET, [SECRET], [SECRET, 1], [[SECRET, SECRET, SECRET]], [{"k": SECRET}])
+
+
+def test_nothing_of_a_refused_json_value_is_printed_by_the_message_or_the_builtin_chain() -> None:
+    """No six-character piece of the token appears in the message or the printed chain, so a
+    credential cut at any point is not there either (the object fields are the ones a JSON value
+    can refuse while holding text; the list fields refuse only a number or a bool)."""
+    pieces = {SECRET[i : i + 6] for i in range(len(SECRET) - 5)}
+    refused = 0
+    for build, payload in (
+        (_build_draft, _draft_payload),
+        (_fixture_draft, _draft_payload),
+    ):
+        for field in ("model_solution", "estimated_value", "value_measurement_plan"):
+            for bad in QUOTING:
+                try:
+                    build({**payload(), field: bad})
+                except IntakeLLMError as exc:
+                    refused += 1
+                    shown = "".join(traceback.format_exception(exc))
+                    leaked = [p for p in pieces if p in shown]
+                    assert not leaked, (field, bad, leaked)
+    assert refused >= 20, "the shapes stopped being refused: the check is not exercising anything"
 
 
 def test_the_helper_alone_refuses_the_three_classes_and_passes_everything_else_through() -> None:
@@ -387,53 +487,121 @@ def test_the_helper_alone_refuses_the_three_classes_and_passes_everything_else_t
         assert str(refusal.value) == f"where: 'field' has the wrong shape: got str ({cls.__name__})"
         assert refusal.value.__cause__.__class__ is cls
     # Anything that is not a coercion failure is not this helper's to translate.
-    for cls in (KeyError, AttributeError, KeyboardInterrupt, MemoryError):
+    for cls in (
+        KeyError,
+        AttributeError,
+        KeyboardInterrupt,
+        MemoryError,
+        RuntimeError,  # the parent of RecursionError, which is translated
+        IndexError,
+        OverflowError,
+        ArithmeticError,
+        OSError,
+        AssertionError,
+        NotImplementedError,
+    ):
         with pytest.raises(cls):
             coerce_field("where", "field", boom(cls), "v")
     assert coerce_field("where", "field", dict, [["a", "b"]]) == {"a": "b"}
 
 
-# --- deep text: the RecursionError that Python 3.14 raises ------------------------------------
-
-
-def _first_depth_str_cannot_print() -> int | None:
-    """A nesting depth ``str()`` raises ``RecursionError`` for, on this interpreter (found by
-    doubling from 1,000), or ``None``. Built in a loop, so building it cannot recurse."""
-    depth = 1_000
-    while depth <= 1 << 20:
-        value: Any = []
-        for _ in range(depth):
-            value = [value]
-        try:
-            str(value)
-        except RecursionError:
-            return depth
-        depth *= 2
-    return None
-
-
-PAST_PRINTING = _first_depth_str_cannot_print()
-needs_a_printing_limit = pytest.mark.skipif(
-    PAST_PRINTING is None, reason="this interpreter prints any nesting up to a million levels"
-)
+# --- deep values: the RecursionError that Python 3.14 raises ---------------------------------
 
 
 def _deep(depth: int) -> Any:
+    """``depth`` lists inside one another, built in a loop so building it cannot recurse."""
     value: Any = []
     for _ in range(depth):
         value = [value]
     return value
 
 
-#: Every field the live builders coerce with ``str()``, with the part of the reply it is in.
-TEXT_FIELDS = [
-    pytest.param("draft_report", "business_problem", id="draft-business_problem"),
-    pytest.param("draft_report", "proposed_solution", id="draft-proposed_solution"),
-    pytest.param("classify_governance", "cycle_time", id="governance-cycle_time"),
-    pytest.param("classify_governance", "cycle_time_rationale", id="governance-rationale"),
-    pytest.param("classify_governance", "risk_tier", id="governance-risk_tier"),
-    pytest.param("classify_governance", "risk_tier_rationale", id="governance-tier-rationale"),
-    pytest.param("next_question", "question", id="question"),
+def _str_fails(depth: int) -> bool:
+    try:
+        str(_deep(depth))
+    except RecursionError:
+        return True
+    return False
+
+
+def _parser_fails(depth: int) -> bool:
+    try:
+        json.loads("[" * depth + "]" * depth)
+    except RecursionError:
+        return True
+    return False
+
+
+def _bracket(
+    fails: Callable[[int], bool], lo: int = 500, hi: int = 200_000, resolution: int = 2_000
+) -> tuple[int, int] | None:
+    """``(passes, fails)``: a depth at which ``fails`` is false and one at which it is true, at most
+    ``resolution`` apart, found by bisection (both predicates grow with depth); ``None`` if even
+    ``hi`` passes. Bisection, not doubling: a doubling probe puts 3.14's two limits (about 70,000
+    and 116,000) in the same bucket, and the test that needs them apart was skipped there. The
+    resolution is coarse because ``str()`` takes most of a second near its limit on 3.14."""
+    if not fails(hi):
+        return None
+    while hi - lo > resolution:
+        mid = (lo + hi) // 2
+        if fails(mid):
+            hi = mid
+        else:
+            lo = mid
+    return lo, hi
+
+
+#: Where ``json.loads`` first fails on this interpreter, as a ``(passes, fails)`` bracket measured
+#: here (cheap: it fails at once). ``str()`` is not bracketed: near its limit on 3.14 one call takes
+#: most of a second, so it is asked at two chosen depths only. Measured from one stack depth and
+#: used from another, so a limit is good to tens of levels; the uses below keep a far wider margin.
+PARSING = _bracket(_parser_fails)
+
+
+def _where_str_fails(depth: int | None) -> int | None:
+    """``depth`` if ``str()`` raises ``RecursionError`` for that nesting on this interpreter."""
+    return depth if depth is not None and _str_fails(depth) else None
+
+
+#: A depth the parser itself cannot read (a fifth past where it first fails), and ``str()`` cannot
+#: print: for a value given to a builder directly. ``None`` if ``str()`` prints it.
+TOO_DEEP = _where_str_fails(PARSING[1] * 12 // 10 if PARSING is not None else 250_000)
+
+#: A depth the parser READS (a tenth short of where it first fails) and ``str()`` cannot print,
+#: which is a reply the live client parses and then cannot coerce: Python 3.14 and later. ``None``
+#: on an interpreter where ``str()`` prints everything the parser reads.
+ROUTE_DEPTH = _where_str_fails(PARSING[0] * 9 // 10 if PARSING is not None else None)
+
+needs_a_printing_limit = pytest.mark.skipif(
+    TOO_DEEP is None, reason="str() prints the nesting json.loads refuses on this interpreter"
+)
+
+
+class _Unprintable:
+    """A value ``str()`` cannot print, as a text nested past 70,000 levels is on Python 3.14: its
+    ``__str__`` raises the ``RecursionError`` that nesting raises. Instant, and the same on every
+    interpreter, so each field's coercion is held without paying for a real deep value."""
+
+    def __str__(self) -> str:
+        raise RecursionError("maximum recursion depth exceeded")
+
+
+#: Every field a live builder coerces with ``str()`` or with a list of ``str()``, with the part of
+#: the reply it is in and whether the value is the field itself or an entry of it.
+UNPRINTABLE_FIELDS = [
+    pytest.param("draft_report", "business_problem", False, id="draft-business_problem"),
+    pytest.param("draft_report", "proposed_solution", False, id="draft-proposed_solution"),
+    pytest.param("draft_report", "missing_fields", True, id="draft-missing_fields-entry"),
+    pytest.param("classify_governance", "cycle_time", False, id="governance-cycle_time"),
+    pytest.param("classify_governance", "cycle_time_rationale", False, id="governance-rationale"),
+    pytest.param("classify_governance", "risk_tier", False, id="governance-risk_tier"),
+    pytest.param(
+        "classify_governance", "risk_tier_rationale", False, id="governance-tier-rationale"
+    ),
+    pytest.param(
+        "classify_governance", "regulatory_frameworks", True, id="governance-frameworks-entry"
+    ),
+    pytest.param("next_question", "question", False, id="question"),
 ]
 
 _PAYLOADS = {
@@ -443,27 +611,34 @@ _PAYLOADS = {
 }
 
 
-@needs_a_printing_limit
-@pytest.mark.parametrize("method, field", TEXT_FIELDS)
-def test_a_text_nested_past_what_str_can_print_is_refused_by_every_live_method(
-    monkeypatch: pytest.MonkeyPatch, method: str, field: str
-) -> None:
-    """The parser is stubbed out so this holds on every interpreter: on 3.13 ``json.loads`` and
-    ``str()`` fail at the same depth (9,999), so a real reply never reaches ``str()`` that deep; on
-    3.14 ``str()`` fails at 69,728 and the parser only at 116,213 (the next test)."""
-    assert PAST_PRINTING is not None
-    parsed = {**_PAYLOADS[method](), field: _deep(PAST_PRINTING)}
+def _stubbed_client(monkeypatch: pytest.MonkeyPatch, parsed: dict[str, Any]) -> AnthropicLLMClient:
+    """The live client with the parser out of the way: ``parsed`` is what the JSON read as."""
     monkeypatch.setattr(AnthropicLLMClient, "_call_json", lambda self, system, user: parsed)
-    client = AnthropicLLMClient(client=_sdk([]))
-    calls = {
+    return AnthropicLLMClient(client=_sdk([]))
+
+
+def _call(client: AnthropicLLMClient, method: str) -> Any:
+    return {
         "draft_report": lambda: client.draft_report(_ctx()),
         "classify_governance": lambda: client.classify_governance(GOOD_DRAFT),
         "next_question": lambda: client.next_question(_ctx()),
-    }
+    }[method]()
+
+
+@pytest.mark.parametrize("method, field, as_entry", UNPRINTABLE_FIELDS)
+def test_a_value_str_cannot_print_is_refused_by_every_live_method(
+    monkeypatch: pytest.MonkeyPatch, method: str, field: str, as_entry: bool
+) -> None:
+    """Every field that is coerced with ``str()``, directly or entry by entry, ends as the intake
+    error with the ``RecursionError`` as its cause, on every interpreter."""
+    value = _Unprintable()
+    parsed = {**_PAYLOADS[method](), field: [value] if as_entry else value}
+    client = _stubbed_client(monkeypatch, parsed)
     with pytest.raises(IntakeLLMError) as refusal:
-        calls[method]()
+        _call(client, method)
     assert type(refusal.value) is IntakeLLMError
     assert str(refusal.value).startswith(f"{method}: {field!r} has the wrong shape")
+    assert str(refusal.value).endswith("(RecursionError)")
     assert isinstance(refusal.value.__cause__, RecursionError)
     if method == "draft_report":  # the revision builds its draft with the same builder
         with pytest.raises(IntakeLLMError):
@@ -471,28 +646,27 @@ def test_a_text_nested_past_what_str_can_print_is_refused_by_every_live_method(
 
 
 @needs_a_printing_limit
-@pytest.mark.parametrize("build, payload, where", BUILDERS[:2])
-def test_the_live_builders_refuse_a_deep_text_given_directly(
-    build: Callable[[dict[str, Any]], Any], payload: Callable[[], dict[str, Any]], where: str
-) -> None:
-    assert PAST_PRINTING is not None
-    text_field = "business_problem" if "business_problem" in payload() else "cycle_time"
+def test_a_text_nested_past_what_str_can_print_is_refused_by_the_live_builder() -> None:
+    """The real thing, once: a text nested past the depth ``str()`` fails at on this interpreter."""
+    assert TOO_DEEP is not None
     with pytest.raises(IntakeLLMError) as refusal:
-        build({**payload(), text_field: _deep(PAST_PRINTING)})
-    assert str(refusal.value).startswith(f"{where}: {text_field!r} has the wrong shape")
+        _build_draft({**_draft_payload(), "business_problem": _deep(TOO_DEEP)})
+    assert str(refusal.value).startswith("draft_report: 'business_problem' has the wrong shape")
+    assert isinstance(refusal.value.__cause__, RecursionError)
 
 
 @pytest.mark.skipif(
-    PAST_PRINTING is None or PAST_THE_PARSER is None or PAST_PRINTING >= PAST_THE_PARSER,
-    reason="on this interpreter json.loads fails no later than str(), so a reply never parses and "
-    "then fails to print (_extract_json refuses it first); the stubbed test above holds the rest",
+    ROUTE_DEPTH is None,
+    reason=f"on this interpreter json.loads first fails between {PARSING} levels and str() prints "
+    "everything it reads, so a real reply never reaches str() too deep to print "
+    "(_extract_json refuses it first); the unprintable-value tests hold the rest",
 )
 def test_a_live_reply_the_parser_reads_but_str_cannot_print_ends_as_the_intake_error() -> None:
-    """Python 3.14: ``json.loads`` reads nesting that ``str()`` cannot print, so the parsed reply
-    is a text no coercion can take. Before the fix this was a bare ``RecursionError`` out of the
-    client, on the interpreter CI runs."""
-    assert PAST_PRINTING is not None
-    deep = "[" * PAST_PRINTING + "]" * PAST_PRINTING
+    """Python 3.14 and later: ``json.loads`` reads nesting that ``str()`` cannot print, so the
+    parsed reply is a value no coercion can take. Before the fix this was a bare ``RecursionError``
+    out of the live client, on the interpreter CI runs."""
+    assert ROUTE_DEPTH is not None
+    deep = "[" * ROUTE_DEPTH + "]" * ROUTE_DEPTH
     reply = '{"question": ' + deep + ', "believe_enough_info": false}'
     client = AnthropicLLMClient(client=_sdk([reply]))
     with pytest.raises(IntakeLLMError) as refusal:
