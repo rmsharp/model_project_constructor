@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-11
 
+### 2026-11-29 · [ad hoc] S324 — claim: the quadratic `_CODE_FENCE` regex in both `_extract_json` copies (in progress)
+- **Change:** `SESSION_NOTES.md` (the Session 324 claim stub above Session 323's record), `HANDOFFS.md` (a `status: pending` receipt for S324) and this entry. The deliverable is `BACKLOG.md`'s Larkspur (vi): `_CODE_FENCE` in the intake's and the data agent's `anthropic_client.py` backtracks quadratically (an opening fence, a long whitespace run, no closing fence), so one model reply can hang a builder for minutes and no sweep has a per-call timeout. The claim is its own commit.
+- **Non-commit actions:** Phase 0 reconcile found nothing to backfill: the `CHANGELOG.md` and `HANDOFFS.md` frontiers and `HEAD` were all `cb6d346`, no merges since, no pending receipt, no ghost session. `HEAD` is 24 commits ahead of `origin/master` (the local ref, not fetched; the push is the operator's, by Session 300's ruling). The dashboard (v2.22.0, canonical is v2.23.0; the sync waits) reports 96/100 and one High flag, untraced and already known. The operator chose the area and then the item at two pickers (the recommended option each time) after an opening message of "go".
+- **Commit/PR:** this commit
+- **Session:** S324 · **Verified:** n/a — claim only; both ledger guards (`tests/test_read_budget.py`, `tests/test_session_notes_census.py`) passed, 79, before the edits.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-11-29 · [ad hoc] S323 — close out: the governance sweep no longer aborts on a risk_tier outside the four (Larkspur (ii)); learning #445
 - **Change:** `SESSION_NOTES.md` (the claim stub replaced by the Session 323 record: what changed, the design panel and the review, verification, Session 322's handoff scored 8/10, this session's self-assessment 7/10 with the decay term, what's next, key files, gotchas) and `HANDOFFS.md` (the S323 receipt, `status: complete`). The work is in `a069e81` (the fix), `9a16735` (the review follow-up) and `9f8b216` (the backlog closure and learning #445); this entry closes the session.
 - **Non-commit actions:** two independent workflows: the design panel (`wf_9ab7154a-136`, 3 agents, 372 K tokens) before the code, and the adversarial review (`wf_d7561b82-58c`, 21 agents, 2.0 M tokens): 27 findings, 17 verified by a skeptic, 3 real, 14 nit, 0 refuted; each real one is fixed in `9a16735`. Nothing was pushed: `HEAD` is 24 commits ahead of the local `origin/master` ref, and the push is the operator's (Session 300's ruling). The treatment of (ii) is open to the operator's ruling (see the closure entry).

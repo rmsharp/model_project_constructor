@@ -81,6 +81,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 324 Did
+**Deliverable:** **The quadratic `_CODE_FENCE` regex (`BACKLOG.md`, Larkspur (vi)) (IN PROGRESS):** both `_extract_json` copies (`src/model_project_constructor/agents/intake/anthropic_client.py:495`, `packages/data-agent/src/model_project_constructor_data_agent/anthropic_client.py:678`) carry `r"```(?:json)?\s*\n?(.*?)\n?```"`, which backtracks quadratically on an opening fence, a long whitespace run and no closing fence: minutes in any builder, and no sweep has a per-call timeout. The operator chose the area and then the item at two pickers (the recommended option each time), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-29
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 323 Did
 **Deliverable:** **The governance sweep no longer aborts on a `risk_tier` outside the four (`BACKLOG.md`, Larkspur (ii)) — COMPLETE: `sweep_governance_agreement` wraps the injected `classify` (`_in_vocabulary`) so such a prediction raises `IntakeLLMError` inside the retried call; it is retried, scored a non-agreement on exhaustion (`seam_failures`; `cycle_matches` and `risk_acceptable` False), never excluded and never a laxer-tier miss. Before, `eval_scoring.is_laxer_tier` raised a bare `KeyError` that aborted a ~2.5-hour live sweep (`shadow_run` and `test_eval_live` both go through it).** No threshold moved, `eval_scoring.py` is untouched, and what the product's builders accept is unchanged. The operator chose the area and the item at two pickers (the recommended option each time) after an opening message of "go" with the workflow-authoring reference loaded; **the treatment is my proposed ruling, not theirs** (the backlog called (ii) an operator call; it is in the module docstring to overturn). **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-29 · **Completed:** 2026-11-29 (ledger-entry time).
