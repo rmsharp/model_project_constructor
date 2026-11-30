@@ -1807,3 +1807,34 @@ def test_the_shipped_client_reply_reaches_the_same_failures(
     assert (inv.producers[0].notes or "").startswith(
         f"{RANKING_FAILED_NOTE_PREFIX} ({type_name}); all 1 entries are unranked."
     )
+
+
+_RANKED_MATCHED = (
+    '{"fully_qualified_name": "main.claims", "relevance_score": 0.9, "relevance_reason": "r"}'
+)
+
+
+@pytest.mark.parametrize(
+    "ignored_row",
+    [
+        # A row that names no entry is ignored, bad reason and all (Session 264). The shipped
+        # client's builder must keep handing it over, or the ranking would fail for a row nobody
+        # reads (Session 325 left ``rank_candidate_tables`` out of the lone-surrogate check on
+        # exactly this ground).
+        '{"fully_qualified_name": "main.ghost", "relevance_score": 0.5, '
+        '"relevance_reason": "cut \\ud83d"}',
+        '{"fully_qualified_name": "main.gh\\udc00st", "relevance_score": 0.5, '
+        '"relevance_reason": "r"}',
+    ],
+    ids=["invented-name-with-a-surrogate-reason", "invented-name-that-is-a-surrogate"],
+)
+def test_a_surrogate_in_a_ranking_row_that_names_no_entry_is_still_ignored(
+    ignored_row: str,
+) -> None:
+    """End to end through ``AnthropicLLMClient.rank_candidate_tables``: the matched row is applied
+    and the ranking does not fail, as before Session 325's check of every other builder."""
+    reply = f"[{_RANKED_MATCHED}, {ignored_row}]"
+    llm = AnthropicLLMClient(client=_CannedAnthropic(reply), model="fake-model")  # type: ignore[arg-type]
+    inv = probe_information_schema(_RowsDB([GOOD_ROW]), llm=llm)  # type: ignore[arg-type]
+    assert [e.relevance_score for e in inv.entries] == [0.9]
+    assert inv.producers[0].notes is None

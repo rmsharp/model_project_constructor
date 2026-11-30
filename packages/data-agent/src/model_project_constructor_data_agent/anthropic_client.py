@@ -155,8 +155,25 @@ _T = TypeVar("_T")
 #: coercions can overflow.
 _COERCION_ERRORS = (TypeError, ValueError, RecursionError, OverflowError)
 
+#: Text no writer takes: a lone surrogate, any code point of U+D800 to U+DFFF. JSON can say one with
+#: an escape of half a character, ``json.loads`` reads it, ``str()`` keeps it, and then pydantic's
+#: JSON writer (so the orchestrator's ``CheckpointStore``) and LangGraph's msgpack serializer
+#: refuse it (an older ``ormsgpack`` drops it without a word). A scan of the block and not
+#: ``str.encode``: ``encode`` raises an ``UnicodeEncodeError`` that holds the whole text, and a
+#: ``str`` subclass can lie about its own ``encode``. It matches exactly what ``encode`` refuses,
+#: for every code point (``tests/data_agent_package/test_unwritable_text_replies.py`` holds both
+#: that and its agreement with the two installed writers).
+_LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
-def _coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value: Any) -> _T:
+
+def _coerce_field(
+    where: str,
+    field_name: str,
+    make: Callable[[Any], _T],
+    value: Any,
+    *,
+    writable: bool = True,
+) -> _T:
     """``make(value)``, the coercion of one field of a model's reply, or :class:`LLMParseError`.
 
     A reply is JSON a model wrote, so a field can have any shape: ``"known_biases": null``, a
@@ -180,14 +197,52 @@ def _coerce_field(where: str, field_name: str, make: Callable[[Any], _T], value:
     builders pass (``_score`` exists because ``float()`` of a text is the one that quotes it). The
     message is the intake helper's, word for word
     (``tests/data_agent_package/test_wrong_shape_replies.py`` holds the two together).
+
+    **Text that cannot be written (Session 325, ``BACKLOG.md``, Larkspur (vii)).** After the
+    coercion, a text it produced (the ``str`` it returned, or each ``str`` entry of a list it
+    returned) that holds a lone surrogate is refused too, naming the part, the field, the entry,
+    the position and the code point, never the text. Every writer of a report refuses such a
+    text, so a run that ended ``COMPLETE`` with one could not be saved. What the operator ruled for
+    the sibling channels (a ranking reply, Session 264; ``--request-context``, Session 267) is
+    "reject, never scrub"; it is applied to this channel by analogy, and no ruling for it is on
+    record. The check is of what the coercion COPIES: a surrogate in a key, in an extra key, or in
+    a value ``str()`` prints inside a list or an object (as an escape) is not refused, as it was
+    not. It runs after the ``try``, so the refusal chains nothing (a chained ``UnicodeEncodeError``
+    would keep the whole text). ``writable=False`` leaves a field alone whose consumer decides for
+    itself (``rank_candidate_tables``, whose sink is ``discovery._ranked``) and a coercion whose
+    result is not text (a group of checks).
     """
     try:
-        return make(value)
+        result = make(value)
     except _COERCION_ERRORS as exc:
         raise LLMParseError(
             f"{where}: {field_name!r} has the wrong shape: got {type(value).__name__} "
             f"({type(exc).__name__})"
         ) from exc
+    if writable:
+        _require_writable(where, field_name, result)
+    return result
+
+
+def _require_writable(where: str, field_name: str, result: object) -> None:
+    """:class:`LLMParseError` if ``result`` is a text, or a list holding one, that has a lone
+    surrogate. Anything else (a number, a list of objects) is not text and is left alone."""
+    texts: list[tuple[str, str]]
+    if isinstance(result, str):
+        texts = [(repr(field_name), result)]
+    elif isinstance(result, list):
+        texts = [
+            (f"{field_name!r} entry {j}", x) for j, x in enumerate(result) if isinstance(x, str)
+        ]
+    else:
+        return
+    for label, text in texts:
+        found = _LONE_SURROGATE.search(text)
+        if found is not None:
+            raise LLMParseError(
+                f"{where}: {label} cannot be written as UTF-8: the character at index "
+                f"{found.start()} (U+{ord(found.group()):04X}) is a lone surrogate"
+            )
 
 
 def _score(value: Any) -> float:
@@ -250,7 +305,7 @@ def _quality_checks(where: str, group: Any) -> list[QualityCheckSpec]:
     would name a position the reply does not have."""
     if isinstance(group, (dict, str)) and group:
         raise LLMParseError(f"{where}: expected JSON array, got {type(group).__name__}")
-    entries = _coerce_field(where, "group", list, group)
+    entries = _coerce_field(where, "group", list, group, writable=False)
     return [_quality_check(f"{where}[{j}]", qc) for j, qc in enumerate(entries)]
 
 
@@ -273,13 +328,13 @@ def _table_ranking(where: str, element: Any) -> TableRanking:
     try:
         return TableRanking(
             fully_qualified_name=_coerce_field(
-                where, "fully_qualified_name", str, item["fully_qualified_name"]
+                where, "fully_qualified_name", str, item["fully_qualified_name"], writable=False
             ),
             relevance_score=_coerce_field(
                 where, "relevance_score", _score, item["relevance_score"]
             ),
             relevance_reason=_coerce_field(
-                where, "relevance_reason", str, item["relevance_reason"]
+                where, "relevance_reason", str, item["relevance_reason"], writable=False
             ),
         )
     except KeyError as exc:

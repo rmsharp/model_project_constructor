@@ -99,3 +99,38 @@ def test_a_primary_reply_that_holds_no_object_is_a_miss_too(
     assert result.excluded_transient == 0
     assert result.transient_retries == 2
     assert replies == []
+
+
+def test_a_primary_reply_holding_a_lone_surrogate_is_a_miss_too(
+    seeded_pc_db: ReadOnlyDB,
+) -> None:
+    """Session 325. A text no writer takes (half an emoji, ``chr(0xD800)``) used to be built into
+    the spec, and the next prompt, which echoes it, was refused by the SDK as a bare
+    ``UnicodeEncodeError`` for some fields: not a class the sweep retries, so a run that may have
+    been hours in aborted. The builder refuses it as ``LLMParseError`` now, so it is retried and
+    scored a miss like any other reply the model got wrong."""
+    bad = {**GOOD_PRIMARY, "purpose": "p" + chr(0xD800)}
+    replies = [json.dumps([bad])] * 6  # 2 samples x 3 attempts
+    result = sweep_sql_capabilities(_one_case(), _client(replies), seeded_pc_db, n_samples=2)
+    assert result.parse_failures == 2
+    assert result.parse_results == [False, False]
+    assert result.excluded_transient == 0, "a parse error is scored, never excluded"
+    assert result.transient_retries == 4
+    assert replies == [], "every attempt reached the client"
+
+
+def test_a_quality_check_reply_holding_a_lone_surrogate_scores_only_the_quality_check(
+    seeded_pc_db: ReadOnlyDB,
+) -> None:
+    primary = json.dumps([GOOD_PRIMARY])
+    bad_qc = json.dumps(
+        [[{"check_name": "c", "check_sql": "SELECT 1", "expectation": "e" + chr(0xDC00)}]]
+    )
+    replies = [primary, bad_qc, bad_qc, bad_qc]
+    result = sweep_sql_capabilities(_one_case(), _client(replies), seeded_pc_db, n_samples=1)
+    assert result.parse_results == [True]
+    assert result.exec_results == [True]
+    assert result.qc_results == [False]
+    assert result.excluded_transient == 0
+    assert result.transient_retries == 2
+    assert replies == []
