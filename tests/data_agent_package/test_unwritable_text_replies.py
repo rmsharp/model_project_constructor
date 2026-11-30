@@ -556,6 +556,22 @@ def test_the_pattern_is_exactly_the_code_points_utf8_cannot_encode() -> None:
         assert (pattern.search(c) is None) == writable, hex(cp)
 
 
+def test_the_helper_leaves_what_is_not_text_alone_and_names_a_text_among_what_is_not() -> None:
+    """``_require_writable`` is given whatever a coercion returned: a score, ``None``, a list of
+    objects (a group of checks). None of that is text, so none of it is searched; a list that mixes
+    the two is searched for its texts, and the one it finds is named by its own position in the
+    list (not its position among the texts)."""
+    check = da_client._require_writable
+    for value in (0.5, 7, None, [], [1, None, {"a": 1}]):
+        assert check("w", "f", value) is None, value
+    with pytest.raises(LLMParseError) as refusal:
+        check("w", "f", [1, None, "a" + chr(0xD800)])
+    assert str(refusal.value) == (
+        "w: 'f' entry 2 cannot be written as UTF-8: "
+        "the character at index 1 (U+D800) is a lone surrogate"
+    )
+
+
 class _Holder(BaseModel):
     t: str
 
