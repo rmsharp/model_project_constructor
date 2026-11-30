@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S325
+date: 2026-11-30
+status: pending
+active_task: A lone surrogate in a text field of a data-agent reply (BACKLOG.md, Larkspur (vii)): a JSON \ud800 in a text field builds a report, DataAgent.run returns COMPLETE, and the checkpoint write then raises a bare PydanticSerializationError after the whole run is paid for; Session 318 closed the intake graph's equivalent; DEVELOPMENT_WORKSTREAM.md, one fix and its tests, then close out.
+```
+
+```handoff
 session: S324
 date: 2026-11-29
 status: complete

@@ -81,6 +81,12 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 325 Did
+**Deliverable:** **A lone surrogate in a text field of a data-agent reply (`BACKLOG.md`, Larkspur (vii)) (IN PROGRESS):** a JSON `\ud800` in a text field of a model's reply builds a report, `DataAgent.run` returns `COMPLETE`, and the checkpoint write then raises a bare `PydanticSerializationError`, after the whole run is paid for. Session 318 closed the intake graph's equivalent. The operator chose the area and then the item at two pickers (the recommended option each time), after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-30
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 324 Did
 **Deliverable:** **The quadratic `_CODE_FENCE` regex (`BACKLOG.md`, Larkspur (vi)) — COMPLETE: both `_extract_json` copies lost the `\s*\n?` before the group and the `\n?` after it, which did nothing (both callers `strip()` what the group captures) and whose greedy `\s*` against the lazy `(.*?)` was the quadratic. A reply that opens a fence, holds a long whitespace run, then more text and no closing fence took 59.3 s to read at 100,000 characters (4x per doubling); it now takes 0.8 to 1.5 ms (10x for 10x, to 10,000,000).** What the pattern matches and what the stripped group holds are unchanged. **The trigger the backlog filed was incomplete:** `_extract_json` strips the reply first, so the run must be followed by something that is not whitespace. The operator chose the area and the item at two pickers (the recommended option each time) after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-29 · **Completed:** 2026-11-29 (ledger-entry time).
