@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S326
+date: 2026-11-30
+status: pending
+active_task: The locale-encoding file writes and reads (BACKLOG.md, the "Also standing" paragraph found by Session 325's review): CheckpointStore.save/save_result (checkpoints.py:67, :82) and the read at :89, website/cli.py:277 and tests/eval/eval_corpus.py:212 open files with the locale's encoding, so on a non-UTF-8 locale a valid character in a model reply raises after the data stage and leaves a 0-byte DataReport.json that makes --resume fail; DEVELOPMENT_WORKSTREAM.md, one fix and its tests, then close out.
+```
+
+```handoff
 session: S325
 date: 2026-11-30
 status: complete

@@ -81,9 +81,15 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 326 Did
+**Deliverable:** **The locale-encoding file writes and reads (`BACKLOG.md`, "Also standing", filed by Session 325's review) (IN PROGRESS):** `orchestrator/checkpoints.py:67,82,89`, `website/cli.py:277` and `tests/eval/eval_corpus.py:212` use the locale's encoding, so on cp1252 a valid character in a model reply fails the checkpoint write after the data stage and leaves a 0-byte `DataReport.json` that breaks `--resume`. The operator chose the area at one picker after an opening message of "go", and at a second picker chose to sidestep a filed guard knife-edge (a true 19 B addition to Session 325's `Started` line) rather than repair the guard. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
+**Started:** 2026-11-30
+**Status:** Session claimed. Work beginning.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 325 Did
 **Deliverable:** **A lone surrogate in a text field of a data-agent reply (`BACKLOG.md`, Larkspur (vii)) — COMPLETE: the five builders that write report text (22 text fields) refuse it as `LLMParseError` naming the part, the field, the entry, the position and the code point, never the text. Before, a JSON escape for half an emoji in any of them built a report, `DataAgent.run` ended `COMPLETE`, and no writer took it: `run_pipeline` raised `PydanticSerializationError` out of itself after the data stage, with the data report on no disk.** **Reject, never scrub is applied by analogy to the operator's rulings on sibling channels (S264, S267), not ruled for this channel:** (vii) is also point 2 of an item filed "operator call per channel", and I had told the operator at the picker that none of the four items needed a ruling (#448). The operator chose the area and the item at two pickers (the recommended option each time) after an opening message of "go" with the workflow-authoring reference loaded. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
-**Started:** 2026-11-30 · **Completed:** 2026-11-30 (ledger-entry time).
+**Started:** 2026-11-30 (claim `5d26ae8`) · **Completed:** 2026-11-30 (ledger-entry time).
 **Ledger:** `CHANGELOG: written` — the claim, the fix, the review follow-up, the closure, the coverage pin and this close-out each have an entry, and this close-out's is the newest.
 
 #### What changed
