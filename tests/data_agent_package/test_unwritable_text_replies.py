@@ -4,10 +4,11 @@
 "Three more channels can still write a file that will not reload", found by Session 267 and
 measured through the pipeline by Session 280) filed it: a JSON escape for half an emoji
 (``"\\ud800"``) in a text field of a reply is accepted by every builder, because ``str()`` keeps it.
-``DataAgent.run`` then returns ``COMPLETE`` and every writer refuses the report: pydantic's JSON
-dump and so ``CheckpointStore.save``, and LangGraph's msgpack serializer (an older one drops the
-character without a word). ``run_pipeline`` raised ``PydanticSerializationError`` out of itself
-after the whole data stage was paid for, and the data report was on no disk.
+``DataAgent.run`` then returns ``COMPLETE`` and no writer takes the report: pydantic's JSON dump
+(so ``CheckpointStore.save``) and LangGraph's msgpack serializer refuse it (an older ``ormsgpack``
+drops the character without a word), and the CLI writes a file that will not reload.
+``run_pipeline`` raised ``PydanticSerializationError`` out of itself after the whole data stage
+was paid for, and the data report was on no disk.
 
 **The treatment is applied by analogy, not ruled for this channel.** The operator's rulings on the
 sibling channels were "rejected, never clamped" (Session 264, a ranking reply) and "reject, never
@@ -19,14 +20,18 @@ name and position and never by value; nothing is scrubbed. Overturning it means 
 **What these tests hold, and what they leave alone on purpose.**
 
 * The refusal is *per copied text*: the output of each ``str`` and ``_texts`` coercion, not the
-  reply.
-  A lone surrogate in a key, in an extra key, or in prose around a fence reaches no writer and is
-  still accepted, as is one inside a nested list or object (``str()`` of a container prints it as an
-  escape). Refusing what no writer sees is the over-refusal Sessions 318 and 321 measured.
+  reply. A lone surrogate in a key of the reply's own objects, in an extra key, or in prose around
+  a fence reaches no writer and is still accepted, as is one inside a nested list or object
+  (``str()`` of a container prints it as an escape). The keys of an object given where a list
+  belongs ARE copied (``_texts`` makes them its entries) and are checked. Refusing what no writer
+  sees is the over-refusal Sessions 318 and 321 measured.
+* **The refusal is per reply and comes first.** A first reply with invalid SQL AND such a text
+  fails the run after one prompt, where the SQL check alone would have discarded it and asked
+  again; a wrong shape in the same reply always did the same (pinned below, both).
 * ``rank_candidate_tables`` is left alone. Its sink checks for itself (``discovery._ranked``,
-  Session 264) and is ruled to ignore a row naming no entry, so a refusal in the builder would
-  turn a pinned note and three accepted replies into refusals (``test_discovery.py`` holds the
-  consumer).
+  Session 264) and keeps ignoring a row naming no entry, so a refusal in the builder would turn a
+  pinned note and the replies it ignores into refusals (``test_discovery.py`` holds the consumer;
+  two ignored shapes are pinned there).
 * A *custom* ``LLMClient`` bypasses the builders and is out of reach of this change: still open in
   ``BACKLOG.md``, with a measured one-line remedy that is the operator's call.
 
@@ -38,8 +43,10 @@ Each text here is the *content of a JSON string literal*, parsed by ``json.loads
 
 **Every end-to-end test has a control that reaches ``COMPLETE`` through the stages it expects**, and
 replies are routed by the stage the prompt names, not by call order: a reply in the wrong slot ends
-as ``graph crashed: LLMParseError`` too (learning #446; this file's author made the mistake twice
-before writing it).
+as ``graph crashed: LLMParseError`` too (learning #449; this file's author made the mistake twice
+before writing it). The older tests' faked SDK does not encode the request; the real one does, and
+that is how three of the 22 fields were found to die one prompt later as a bare
+``UnicodeEncodeError``.
 
 Layers: the premise (the old builders accept), the grid (every text field x every text), the
 message and the chain, list entries, precedence, the places nothing copies, hostile ``str``
@@ -322,15 +329,19 @@ def test_the_refusal_never_carries_the_text_or_a_chain_that_does(
     cell: tuple[Builder, str, str],
 ) -> None:
     """The text round the surrogate is a token a gateway echoed: no six-character piece of it is in
-    the message, the printed traceback or anything reachable from the exception, and there is no
-    ``__cause__`` or ``__context__`` to reach it by. (An ``UnicodeEncodeError`` caught and chained
-    would keep the whole text as its ``object``; the message is raised outside the ``except``.)"""
+    the message, the printed traceback or what ``__cause__``, ``__context__`` and the arguments
+    reach, and there is no ``__cause__`` or ``__context__`` to reach it by. (An
+    ``UnicodeEncodeError`` caught and chained would keep the whole text of the field as its
+    ``object``; the message is raised outside the ``except``.)"""
     b, field, kind = cell
     content = SECRET + r"\ud800" + SECRET
     outcome = _new_outcome(b, _reply(b, field, kind, content))
     assert outcome[0] == "refused"
     exc: BaseException = outcome[1]
     assert exc.__cause__ is None and exc.__context__ is None
+    # Nothing else of the exception holds the text either: not its arguments (only the message), not
+    # an attribute (a ``.text`` or ``.object``), not a note.
+    assert exc.args == (str(exc),) and not vars(exc) and not getattr(exc, "__notes__", None)
     shown = "".join(traceback.format_exception(exc)) + _everything_reachable(exc)
     leaked = [SECRET[i : i + 6] for i in range(len(SECRET) - 5) if SECRET[i : i + 6] in shown]
     assert not leaked
@@ -352,6 +363,45 @@ def test_a_list_field_names_the_entry_and_a_text_where_a_list_belongs_names_the_
     outcome = _new_outcome(b, reply)
     assert outcome[0] == "refused"
     assert str(outcome[1]) == _message(b, field, "texts", "\ud800", entry=2)
+
+
+@pytest.mark.parametrize("cell", [c for c in CELLS if c[2] == "texts"], ids=_cell_id)
+def test_the_keys_of_an_object_given_where_a_list_belongs_are_copied_and_so_checked(
+    cell: tuple[Builder, str, str],
+) -> None:
+    """``_texts`` iterates an object into its keys, which become the list's entries: unlike a key of
+    the reply's own objects, those reach the result. (A review found the docstrings saying a key is
+    never copied; for this shape it is.)"""
+    b, field, _kind = cell
+    key = "k" + chr(0xD800) + "y"
+    reply = json.dumps(b.wrap({**b.base, field: {key: 1}}))
+    assert _old_outcome(b, reply)[0] == "built"
+    outcome = _new_outcome(b, reply)
+    assert outcome[0] == "refused"
+    assert str(outcome[1]) == _message(b, field, "texts", key, entry=0)
+    clean = json.dumps(b.wrap({**b.base, field: {"k": 1}}))
+    assert _new_outcome(b, clean) == _old_outcome(b, clean)
+
+
+@pytest.mark.parametrize("cell", [c for c in CELLS if c[2] == "texts"], ids=_cell_id)
+def test_the_first_bad_entry_is_named_and_one_deep_in_a_long_list_or_entry_is_found(
+    cell: tuple[Builder, str, str],
+) -> None:
+    b, field, _kind = cell
+    lone = chr(0xD800)
+
+    def refused_message(entries: list[str]) -> str:
+        outcome = _new_outcome(b, json.dumps(b.wrap({**b.base, field: entries})))
+        assert outcome[0] == "refused" and type(outcome[1]) is LLMParseError
+        return str(outcome[1])
+
+    two = ["ok", "a" + lone, "b" + chr(0xDC00)]
+    assert refused_message(two) == _message(b, field, "texts", "a" + lone, entry=1)
+    long_list = ["entry"] * 100
+    long_list[73] = "x" + lone
+    assert refused_message(long_list) == _message(b, field, "texts", "x" + lone, entry=73)
+    long_entry = "y" * 19_999 + lone
+    assert refused_message([long_entry]) == _message(b, field, "texts", long_entry, entry=0)
 
 
 def test_an_element_other_than_the_first_is_named_by_its_position() -> None:
@@ -421,8 +471,8 @@ def test_a_surrogate_nothing_copies_into_the_result_is_not_refused(
     cell: tuple[Builder, str, str],
 ) -> None:
     """The refusal is of what reaches a writer. ``str()`` of a list or an object prints a
-    surrogate as an escape, a key is never copied, and prose round a fence is dropped; the old
-    builders built from all of these, and so must these."""
+    surrogate as an escape, a key of the reply's own objects is never copied, and prose round a
+    fence is dropped; the old builders built from all of these, and so must these."""
     b, field, kind = cell
     for what, reply, old_reply in _ignored_replies(b, field, kind):
         old, new = _old_outcome(b, old_reply), _new_outcome(b, reply)
@@ -712,8 +762,8 @@ class _Wire:
     the request's system prompt names, so a reply is never answered to the wrong builder, and the
     SDK really encodes the request: a lone surrogate in a prompt is an error it raises."""
 
-    def __init__(self, replies: dict[str, str]) -> None:
-        self.replies = replies
+    def __init__(self, replies: dict[str, Any]) -> None:
+        self.replies = replies  # a stage's reply, or a list of them: one per call
         self.stages: list[str] = []
         self.errors: list[str] = []
 
@@ -732,9 +782,13 @@ class _Wire:
             "stop_reason": "end_turn",
             "stop_sequence": None,
             "usage": {"input_tokens": 1, "output_tokens": 1},
-            "content": [{"type": "text", "text": self.replies[hits[0]]}],
+            "content": [{"type": "text", "text": self._next(hits[0])}],
         }
         return httpx.Response(200, json=message)
+
+    def _next(self, stage: str) -> str:
+        reply = self.replies[stage]
+        return reply.pop(0) if isinstance(reply, list) else reply
 
     def client(self) -> AnthropicLLMClient:
         sdk = anthropic.Anthropic(
@@ -745,7 +799,7 @@ class _Wire:
         return AnthropicLLMClient(client=sdk)
 
 
-def _run(replies: dict[str, str]) -> tuple[Any, _Wire]:
+def _run(replies: dict[str, Any]) -> tuple[Any, _Wire]:
     wire = _Wire(replies)
     return DataAgent(wire.client(), db=None).run(E2E_REQUEST), wire
 
@@ -798,7 +852,31 @@ def test_a_valid_statement_with_the_surrogate_in_a_string_literal_is_refused_too
     assert wire.stages == ["primary"]
 
 
-def _pipeline(tmp_path: Path, replies: dict[str, str], run_id: str) -> tuple[Any, CheckpointStore]:
+def test_a_surrogate_in_a_reply_the_sql_check_would_discard_still_refuses_the_run() -> None:
+    """The refusal is per reply and comes before the SQL check. A first reply with invalid SQL is
+    discarded and asked for again (the control); the same reply with a lone surrogate in another
+    text fails the run after one prompt, as the same reply with a wrong shape in that text did
+    before this change. The refused text would not have reached a writer: this is the price of
+    refusing at the builder (a review measured it; ``BACKLOG.md`` records it)."""
+    bad_sql = {**PRIMARY, "sql": "not sql at all"}
+    retry = ["primary", "primary", "qc", "baseline", "summary", "sheet"]
+    replies = _good_replies()
+    replies["primary"] = [json.dumps([bad_sql]), json.dumps([PRIMARY])]
+    report, wire = _run(replies)
+    assert report.status == "COMPLETE" and wire.stages == retry and wire.errors == []
+    failed = "Data Agent run failed: graph crashed: LLMParseError"
+    for what, extra in [
+        ("lone surrogate", {"purpose": "p" + chr(0xD800)}),
+        ("wrong shape", {"inventory_entries_used": None}),
+    ]:
+        replies["primary"] = [json.dumps([{**bad_sql, **extra}]), json.dumps([PRIMARY])]
+        report, wire = _run(replies)
+        assert report.status == "EXECUTION_FAILED", what
+        assert report.summary == failed, what
+        assert wire.stages == ["primary"], what
+
+
+def _pipeline(tmp_path: Path, replies: dict[str, Any], run_id: str) -> tuple[Any, CheckpointStore]:
     wire = _Wire(replies)
     config = _make_config(tmp_path, run_id=run_id)
     site = WebsiteAgent(FakeRepoClient(), ci_platform="github")

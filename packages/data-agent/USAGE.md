@@ -543,7 +543,14 @@ curated-producer example.
 - `AnthropicLLMClient` raises `LLMParseError` on unparseable Claude output, and
   (since Session 321) on JSON of the wrong shape: a key left out, a null or a
   number where a list or a text belongs, an element that is not an object. The
-  message names the part, the field and the type found, never the value. This
+  message names the part, the field and the type found, never the value. Since
+  Session 325 it also raises it for a text no writer of the report can write: a
+  lone surrogate (JSON can escape half an emoji, and `str()` keeps it), which used
+  to end the run `COMPLETE` with a report that could not be saved. That message
+  names the part, the field, the position and the code point, never the text.
+  Only the five builders whose texts go into the report check it:
+  `rank_candidate_tables` does not (`discover` decides for itself), and a custom
+  `LLMClient` is not covered. This
   propagates through the outer boundary and becomes `EXECUTION_FAILED`. The
   Bedrock and OpenCode clients inherit it.
 - **The report names such an exception's class and never what it said.**

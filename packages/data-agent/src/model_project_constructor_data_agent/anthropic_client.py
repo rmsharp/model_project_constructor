@@ -155,14 +155,16 @@ _T = TypeVar("_T")
 #: coercions can overflow.
 _COERCION_ERRORS = (TypeError, ValueError, RecursionError, OverflowError)
 
-#: Text no writer takes: a lone surrogate, any code point of U+D800 to U+DFFF. JSON can say one with
-#: an escape of half a character, ``json.loads`` reads it, ``str()`` keeps it, and then pydantic's
-#: JSON writer (so the orchestrator's ``CheckpointStore``) and LangGraph's msgpack serializer
-#: refuse it (an older ``ormsgpack`` drops it without a word). A scan of the block and not
-#: ``str.encode``: ``encode`` raises an ``UnicodeEncodeError`` that holds the whole text, and a
-#: ``str`` subclass can lie about its own ``encode``. It matches exactly what ``encode`` refuses,
-#: for every code point (``tests/data_agent_package/test_unwritable_text_replies.py`` holds both
-#: that and its agreement with the two installed writers).
+#: Text no writer of a report takes: a lone surrogate, any code point of U+D800 to U+DFFF. JSON can
+#: say one with an escape of half a character, ``json.loads`` reads it, ``str()`` keeps it, and
+#: then pydantic's JSON writer (so the orchestrator's ``CheckpointStore``) and LangGraph's msgpack
+#: serializer refuse it, an older ``ormsgpack`` (1.9.1 to 1.11.0, measured at Session 325) drops it
+#: without a word, and the CLI's ``json.dumps`` writes it as an escape that no reader loads. A scan
+#: of the block and not ``str.encode``: ``encode`` raises an ``UnicodeEncodeError`` that holds the
+#: whole text, and a ``str`` subclass can lie about its own ``encode``. It matches exactly what
+#: ``encode`` refuses, for every code point
+#: (``tests/data_agent_package/test_unwritable_text_replies.py`` holds both that and its agreement
+#: with the two installed writers).
 _LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
@@ -201,16 +203,22 @@ def _coerce_field(
     **Text that cannot be written (Session 325, ``BACKLOG.md``, Larkspur (vii)).** After the
     coercion, a text it produced (the ``str`` it returned, or each ``str`` entry of a list it
     returned) that holds a lone surrogate is refused too, naming the part, the field, the entry,
-    the position and the code point, never the text. Every writer of a report refuses such a
-    text, so a run that ended ``COMPLETE`` with one could not be saved. What the operator ruled for
-    the sibling channels (a ranking reply, Session 264; ``--request-context``, Session 267) is
-    "reject, never scrub"; it is applied to this channel by analogy, and no ruling for it is on
-    record. The check is of what the coercion COPIES: a surrogate in a key, in an extra key, or in
-    a value ``str()`` prints inside a list or an object (as an escape) is not refused, as it was
-    not. It runs after the ``try``, so the refusal chains nothing (a chained ``UnicodeEncodeError``
-    would keep the whole text). ``writable=False`` leaves a field alone whose consumer decides for
-    itself (``rank_candidate_tables``, whose sink is ``discovery._ranked``) and a coercion whose
-    result is not text (a group of checks).
+    the position and the code point, never the text. No writer of a report takes one (pydantic's
+    JSON dump and the msgpack serializer refuse it, the CLI writes a file that will not reload),
+    so a run that ended ``COMPLETE`` with one could not be saved. The operator's rulings on the
+    sibling channels are "rejected, never clamped" (Session 264, a bad score in a ranking reply)
+    and "reject, never scrub" (Session 267, ``--request-context``); applying them to this channel
+    is by analogy, and no ruling for it is on record. The check is of what the coercion COPIES: a
+    surrogate in a key of the reply's own objects, in an extra key, or in a value ``str()`` prints
+    inside a list or an object (as an escape) is not refused, as it was not; the keys of an object
+    given where a list belongs ARE copied (they become its entries) and so are checked. The
+    refusal is per reply and comes before anything else the graph does with it: a first reply with
+    invalid SQL and such a text fails the run, where the SQL check alone would have discarded it
+    and asked again (a wrong shape in the same reply always did the same). It runs after the
+    ``try``, so the refusal chains nothing (a chained ``UnicodeEncodeError`` would keep the whole
+    text of the field). ``writable=False`` leaves a field alone whose consumer decides for itself
+    (``rank_candidate_tables``, whose sink is ``discovery._ranked``) and a coercion whose result is
+    not text (a group of checks).
     """
     try:
         result = make(value)
@@ -227,22 +235,24 @@ def _coerce_field(
 def _require_writable(where: str, field_name: str, result: object) -> None:
     """:class:`LLMParseError` if ``result`` is a text, or a list holding one, that has a lone
     surrogate. Anything else (a number, a list of objects) is not text and is left alone."""
-    texts: list[tuple[str, str]]
     if isinstance(result, str):
-        texts = [(repr(field_name), result)]
-    elif isinstance(result, list):
-        texts = [
-            (f"{field_name!r} entry {j}", x) for j, x in enumerate(result) if isinstance(x, str)
-        ]
-    else:
-        return
-    for label, text in texts:
-        found = _LONE_SURROGATE.search(text)
+        found = _LONE_SURROGATE.search(result)
         if found is not None:
-            raise LLMParseError(
-                f"{where}: {label} cannot be written as UTF-8: the character at index "
-                f"{found.start()} (U+{ord(found.group()):04X}) is a lone surrogate"
-            )
+            raise _unwritable(where, repr(field_name), found)
+    elif isinstance(result, list):
+        for j, entry in enumerate(result):
+            if isinstance(entry, str):
+                found = _LONE_SURROGATE.search(entry)
+                if found is not None:
+                    raise _unwritable(where, f"{field_name!r} entry {j}", found)
+
+
+def _unwritable(where: str, label: str, found: re.Match[str]) -> LLMParseError:
+    """The refusal: where it is, never what it quotes (the position and the code point only)."""
+    return LLMParseError(
+        f"{where}: {label} cannot be written as UTF-8: the character at index "
+        f"{found.start()} (U+{ord(found.group()):04X}) is a lone surrogate"
+    )
 
 
 def _score(value: Any) -> float:

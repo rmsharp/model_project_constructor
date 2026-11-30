@@ -155,8 +155,9 @@ for q in report.primary_queries:
   `opencode` run the client could not use, and several different causes share
   that name (among them a reply of the wrong shape, since Session 321: a key the
   model left out, a null or a number where a list or a text belongs, an element
-  that is not an object; and the `opencode` version the client appends to two of
-  its messages). `KeyError` and `TypeError` used to be such a reply; the shipped
+  that is not an object; a text holding a lone surrogate, since Session 325, which
+  no report can be saved with; and the `opencode` version the client appends to
+  two of its messages). `KeyError` and `TypeError` used to be such a reply; the shipped
   clients no longer raise them for one, so they now mean a custom `LLMClient` or
   a defect, and a `DataReport.json` saved before Session 321 may read `KeyError`
   for a reply with the wrong fields. `AttributeError`
