@@ -1,9 +1,10 @@
 """Shipped code that reads or writes TEXT names its encoding.
 
 Python up to 3.14 opens a text stream with the *locale's* encoding when ``encoding=`` is left out:
-UTF-8 on a developer's Mac or an Ubuntu runner, cp1252 on Windows, ASCII under ``LC_ALL=C``. The
+UTF-8 on a developer's Mac or an Ubuntu runner, cp1252 on Windows, ASCII under ``LC_ALL=C`` with
+``PYTHONUTF8=0`` (without that variable Python 3.7+ rescues the C locale into UTF-8 mode). The
 failure cannot be reproduced where the code is written, so this module reads the SOURCE and is
-therefore locale-independent: it fails on a call that opens a text stream without ``encoding=``.
+therefore locale-independent: it fails on a call that opens a text stream without naming UTF-8.
 
 The rule, per call (``ast``; a keyword ``encoding=`` is required, a positional one is not accepted):
 
@@ -20,30 +21,40 @@ The rule, per call (``ast``; a keyword ``encoding=`` is required, a positional o
 * ``logging.*FileHandler``, ``logging.basicConfig(filename=...)``, ``fileinput.input``,
   ``io.TextIOWrapper``, and ``os.popen`` (which cannot name an encoding at all).
 
-``encoding=None`` names nothing. ``encoding=<variable>`` is trusted. ``**kwargs`` fails closed.
+The keyword must be a literal that names the UTF-8 codec (``codecs.lookup`` decides, so
+``"utf-8"``, ``"UTF-8"`` and ``"utf8"`` pass). ``encoding=None``, ``"utf-8-sig"`` (it writes a
+BOM), ``"locale"``, ``""`` and every other codec fail: a call that names the WRONG encoding is the
+same defect with a reassuring keyword on it. ``encoding=<variable>`` is trusted. ``**kwargs`` fails
+closed.
 
 What it does NOT see (each pinned below as a strict xfail, so a widening of the rule is a visible
 edit): ``getattr(path, "read_text")``, an alias made by assignment (``rt = path.read_text``, seen
 only as a reference), ``configparser.ConfigParser().read(path)``, a callee imported ``as`` another
-name, and anything outside ``SCAN_ROOTS``. It guards against the accidental next call, not an
-adversary. It also cannot see Python written inside a string literal: that is the second arm,
-which renders the website agent's scaffold and applies the same rule to the generated files.
+name, a variable ``text=`` on a call that is not spelled ``subprocess.<run|Popen|...>`` (``from
+subprocess import run``, ``import subprocess as sp``, ``self._runner(..., universal_newlines=f)``),
+and anything outside ``SCAN_ROOTS``: ``tests/`` (about 150 sites, out of scope by ruling) and
+``methodology/*.py`` (synced third-party scripts, decision D1: fix upstream, never here). It reads
+the working tree, so an untracked scratch ``.py`` under a scan root is red on the author's machine
+and green in CI, as a stale ``out/`` would be (skipped by name for that reason). It guards against
+the accidental next call, not an adversary. It also cannot see Python written inside a string
+literal: that is the second arm, which drives the website agent itself over every tier fixture and
+both CI platforms and applies the same rule to everything it commits.
 """
 
 from __future__ import annotations
 
 import ast
-import json
+import codecs
 import pathlib
 import re
 import sys
 from dataclasses import dataclass
-from typing import Any
 
 import pytest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-#: The trees CI lints (``ruff check src/ tests/ packages/ scripts/``) plus the runnable examples.
+#: The shipped trees: what CI lints (``ruff check src/ tests/ packages/ scripts/``) except
+#: ``tests/`` (out of scope), plus the runnable examples.
 SCAN_ROOTS = ("src", "packages", "scripts", "examples")
 #: ``examples/*/out/`` is gitignored build output: present on the author's machine, absent in CI.
 SKIPPED_PARTS = {".venv", "venv", "node_modules", "build", "dist", "site-packages", "__pycache__",
@@ -105,9 +116,20 @@ def _is_constant(node: ast.expr, *values: object) -> bool:
     return isinstance(node, ast.Constant) and any(node.value is v for v in values)
 
 
-def _names_encoding(call: ast.Call) -> bool:
+def _encoding_verdict(call: ast.Call) -> str | None:
+    """None when the call names UTF-8 (a variable is trusted); otherwise what is wrong."""
     keyword = _keyword(call, "encoding")
-    return keyword is not None and not _is_constant(keyword.value, None)
+    if keyword is None or _is_constant(keyword.value, None):
+        return "names no encoding"
+    value = keyword.value
+    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        try:
+            named = codecs.lookup(value.value).name
+        except LookupError:
+            named = None
+        if named != "utf-8":
+            return f"names encoding={value.value!r}, which is not UTF-8"
+    return None
 
 
 def _mode(call: ast.Call, position: int, default: str) -> str | None:
@@ -148,7 +170,7 @@ def _opens_text(call: ast.Call, dotted: str, tail: str, head: str) -> str | None
     mode = _mode(call, position, default)
     if mode is not None and "b" in mode:
         return None
-    return f"{dotted}() opens text ({'mode is not a literal' if mode is None else repr(mode)})"
+    return f"{dotted}() opening text ({'mode is not a literal' if mode is None else repr(mode)})"
 
 
 def unnamed_encodings(source: str, label: str) -> list[Finding]:
@@ -158,33 +180,38 @@ def unnamed_encodings(source: str, label: str) -> list[Finding]:
     for node in ast.walk(tree):
         if (isinstance(node, ast.Attribute) and node.attr in {"read_text", "write_text"}
                 and id(node) not in called):
-            found.append(Finding(label, node.lineno, f".{node.attr} used as a value"))
+            what = f".{node.attr} used as a value names no encoding"
+            found.append(Finding(label, node.lineno, what))
         if not isinstance(node, ast.Call):
             continue
         dotted = _dotted(node.func)
         tail = dotted.rsplit(".", 1)[-1]
         head = dotted.split(".", 1)[0] if "." in dotted else ""
-        what: str | None = None
+        site: str | None = None
         if isinstance(node.func, ast.Attribute) and tail in {"read_text", "write_text"}:
             if "resources" not in dotted.split("."):  # importlib.resources.read_text: UTF-8
-                what = f".{tail}() has no encoding"
+                site = f".{tail}()"
         elif dotted == "os.popen":
-            what = "os.popen() decodes with the locale and cannot name an encoding"
+            site = "os.popen()"
         elif dotted == "io.TextIOWrapper" or tail == "TextIOWrapper":
-            what = f"{dotted}() has no encoding"
+            site = f"{dotted}()"
         elif tail in _LOG_HANDLERS or (tail == "basicConfig" and _keyword(node, "filename")):
-            what = f"{dotted}() writes a log file with no encoding"
+            site = f"{dotted}() (it writes a log file)"
         elif dotted in {"fileinput.input", "fileinput.FileInput"}:
             mode = _mode(node, 99, "r")  # keyword-only in the stdlib
-            what = None if mode is not None and "b" in mode else f"{dotted}() has no encoding"
+            site = None if mode is not None and "b" in mode else f"{dotted}()"
         else:
-            what = _opens_text(node, dotted, tail, head)
-            if what is None and tail not in _NOT_TEXT_FLAG and _asks_for_text(node, tail, head):
-                what = f"{dotted or '<call>'}() asks for text mode"
-        if what is not None and not _names_encoding(node):
-            if any(k.arg is None for k in node.keywords):
-                what += " (a **kwargs may hide the encoding: fails closed)"
-            found.append(Finding(label, node.lineno, what))
+            site = _opens_text(node, dotted, tail, head)
+            if site is None and tail not in _NOT_TEXT_FLAG and _asks_for_text(node, tail, head):
+                site = f"{dotted or '<call>'}() in text mode"
+        if site is None:
+            continue
+        verdict = "cannot name an encoding" if dotted == "os.popen" else _encoding_verdict(node)
+        if verdict is None:
+            continue
+        if verdict == "names no encoding" and any(k.arg is None for k in node.keywords):
+            verdict += " (a **kwargs may hide it: fails closed)"
+        found.append(Finding(label, node.lineno, f"{site} {verdict}"))
     return sorted(found, key=lambda f: (f.line, f.what))
 
 
@@ -200,7 +227,7 @@ def scan_paths() -> list[pathlib.Path]:
 def scan_tree() -> list[Finding]:
     found: list[Finding] = []
     for path in scan_paths():
-        label = str(path.relative_to(REPO_ROOT))
+        label = path.relative_to(REPO_ROOT).as_posix()
         found += unnamed_encodings(path.read_bytes().decode("utf-8"), label)
     return found
 
@@ -209,7 +236,7 @@ def scan_tree() -> list[Finding]:
 
 
 def test_the_scan_reaches_the_files_that_matter() -> None:
-    reached = {str(p.relative_to(REPO_ROOT)) for p in scan_paths()}
+    reached = {p.relative_to(REPO_ROOT).as_posix() for p in scan_paths()}
     assert reached >= KNOWN_FILES, sorted(KNOWN_FILES - reached)
 
 
@@ -235,28 +262,44 @@ def test_shipped_text_io_names_its_encoding() -> None:
 _QMD_PYTHON = re.compile(r"^```\{python[^}]*\}\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
 
+#: The three tier fixtures differ in what the scaffold emits (only tier 1 sets
+#: ``uses_protected_attributes``, which adds the fairness module, its audit notebook and its tests)
+#: and the two CI platforms differ in the pipeline files, so the arm drives the agent over all six.
+_TIER_FIXTURES = ("subrogation_intake", "tier1_intake", "tier2_intake")
+_CI_PLATFORMS = ("gitlab", "github")
+
+
 def _generated_python() -> dict[str, str]:
-    """Every Python source the scaffold generates: ``.py`` files and Quarto python chunks."""
-    from model_project_constructor.agents.website.governance_templates import (
-        build_governance_files,
-    )
-    from model_project_constructor.agents.website.templates import build_base_files
+    """Every Python source the scaffold commits: ``.py`` files and Quarto python chunks.
+
+    Drives the real ``WebsiteAgent`` into a ``FakeRepoClient`` rather than calling the template
+    builders by hand: a hand-picked builder list silently misses the next builder (the first
+    version of this arm called two of four and never rendered the fairness scaffold).
+    """
+    from model_project_constructor.agents.website.agent import WebsiteAgent
+    from model_project_constructor.agents.website.fake_client import FakeRepoClient
+    from model_project_constructor.schemas.v1.data import DataReport
+    from model_project_constructor.schemas.v1.intake import IntakeReport
+    from model_project_constructor.schemas.v1.repo import RepoTarget
 
     fixtures = REPO_ROOT / "tests" / "fixtures"
-    kwargs: dict[str, Any] = {
-        "intake": json.loads((fixtures / "subrogation_intake.json").read_text(encoding="utf-8")),
-        "data": json.loads((fixtures / "sample_datareport.json").read_text(encoding="utf-8")),
-        "project_name": "Encoding Check",
-        "project_slug": "encoding_check",
-    }
-    files = {**build_base_files(**kwargs), **build_governance_files(**kwargs)}
+    data = DataReport.model_validate_json((fixtures / "sample_datareport.json").read_bytes())
     sources: dict[str, str] = {}
-    for path, text in files.items():
-        if path.endswith(".py"):
-            sources[path] = text
-        elif path.endswith(".qmd"):
-            for index, chunk in enumerate(_QMD_PYTHON.findall(text)):
-                sources[f"{path}[chunk {index}]"] = chunk
+    for name in _TIER_FIXTURES:
+        intake = IntakeReport.model_validate_json((fixtures / f"{name}.json").read_bytes())
+        target = RepoTarget(host_url="https://fake.example", namespace="ns",
+                            project_name_hint=intake.session_id, visibility="private")
+        for platform in _CI_PLATFORMS:
+            client = FakeRepoClient()
+            result = WebsiteAgent(client, ci_platform=platform).run(intake, data, target)  # type: ignore[arg-type]
+            assert result.status == "COMPLETE", (name, platform, result.failure_reason)
+            for project in client.projects.values():
+                for path, text in project.files.items():
+                    if path.endswith(".py"):
+                        sources[f"{name}/{platform}/{path}"] = text
+                    elif path.endswith(".qmd"):
+                        for index, chunk in enumerate(_QMD_PYTHON.findall(text)):
+                            sources[f"{name}/{platform}/{path}[chunk {index}]"] = chunk
     return sources
 
 
@@ -264,6 +307,10 @@ def test_the_generated_project_names_its_encoding() -> None:
     sources = _generated_python()
     assert any(p.endswith("data_loading.py") for p in sources), "the scaffold moved: update me"
     assert any("[chunk" in p for p in sources), "no Quarto python chunk found: the extractor broke"
+    # Tier 1 is the only fixture that emits the fairness module: if it vanishes, the arm has
+    # stopped reaching the builders the first version missed.
+    assert any(p.startswith("tier1_intake/") and p.endswith("fairness/audit.py") for p in sources)
+    assert any(p.startswith("tier1_intake/") and "fairness_audit.qmd[chunk" in p for p in sources)
     found = [f for path, text in sources.items() for f in unnamed_encodings(text, path)]
     assert not found, "\n" + "\n".join(map(str, found))
 
@@ -305,6 +352,16 @@ FLAGGED = {
     "subprocess-capture-text": "subprocess.run(argv, capture_output=True, text=True)",
     "injected-runner": "self._runner(argv, input=prompt, text=True)",
     "kwargs-hide-it": "open(p, **options)",
+    # A call that names the WRONG encoding is the same defect with a reassuring keyword on it.
+    "open-ascii": "open(p, encoding='ascii')",
+    "read-text-latin-1": "path.read_text(encoding='latin-1')",
+    "write-text-cp1252": "path.write_text(text, encoding='cp1252')",
+    "read-text-utf-16": "path.read_text(encoding='utf-16')",
+    "write-text-utf-8-sig": "path.write_text(text, encoding='utf-8-sig')",
+    "read-text-locale": "path.read_text(encoding='locale')",
+    "read-text-empty": "path.read_text(encoding='')",
+    "path-open-ascii": "path.open('w', encoding='ascii')",
+    "pipe-wrong-encoding": "self._runner(argv, text=True, encoding='latin-1')",
 }
 CLEAN = {
     "open-binary": "open(p, 'rb')",
@@ -336,6 +393,9 @@ CLEAN = {
     "subprocess-text-encoding": "subprocess.run(argv, text=True, encoding='utf-8')",
     "subprocess-encoding-only": "subprocess.run(argv, encoding='utf-8')",
     "injected-runner-encoding": "self._runner(argv, text=True, encoding='utf-8')",
+    "encoding-spelled-upper": "open(p, encoding='UTF-8')",
+    "encoding-spelled-utf8": "path.read_text(encoding='utf8')",
+    "encoding-spelled-underscore": "path.read_text(encoding='utf_8')",
     "forwarder-without-text": "subprocess.run(argv, **kwargs)",
     "web-browser": "webbrowser.open(url)",
     "call-result-open-binary": "make().open('rb')",
@@ -371,6 +431,9 @@ BLIND = {
     "getattr": "getattr(path, 'read_text')()",
     "config-parser": "configparser.ConfigParser().read(path)",
     "aliased-import": "from tempfile import NamedTemporaryFile as ntf\nntf('w')",
+    "from-import-run": "from subprocess import run\nrun(argv, text=flag)",
+    "subprocess-alias": "import subprocess as sp\nsp.run(argv, text=flag)",
+    "runner-universal-newlines": "self._runner(argv, universal_newlines=flag)",
 }
 
 
@@ -388,7 +451,7 @@ def test_a_kwargs_call_says_why_it_fails_closed() -> None:
 def test_a_finding_names_the_file_the_line_and_the_fix() -> None:
     (finding,) = unnamed_encodings("x = 1\ny = p.read_text()\n", "pkg/mod.py")
     assert str(finding) == (
-        'pkg/mod.py:2: .read_text() has no encoding: pass encoding="utf-8" (or open in binary)'
+        'pkg/mod.py:2: .read_text() names no encoding: pass encoding="utf-8" (or open in binary)'
     )
 
 
@@ -403,7 +466,9 @@ def _encoded_calls(tree: ast.AST) -> list[ast.Call]:
     return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and _keyword(n, "encoding")]
 
 
-def test_removing_any_named_encoding_in_the_tree_is_caught() -> None:
+def _mutate_encodings(how: str) -> tuple[int, list[str]]:
+    """(calls mutated, the ones the rule did not notice) when each named encoding in the tree is
+    removed (``how == "remove"``) or replaced by ``"ascii"`` (``how == "ascii"``), one at a time."""
     missed: list[str] = []
     checked = 0
     for path in scan_paths():
@@ -412,9 +477,20 @@ def test_removing_any_named_encoding_in_the_tree_is_caught() -> None:
         for index in range(len(_encoded_calls(ast.parse(source)))):
             tree = ast.parse(source)
             call = _encoded_calls(tree)[index]
-            call.keywords = [k for k in call.keywords if k.arg != "encoding"]
+            if how == "remove":
+                call.keywords = [k for k in call.keywords if k.arg != "encoding"]
+            else:
+                for keyword in call.keywords:
+                    if keyword.arg == "encoding":
+                        keyword.value = ast.Constant("ascii")
             checked += 1
             if len(unnamed_encodings(ast.unparse(tree), "x")) <= baseline:
                 missed.append(f"{path.relative_to(REPO_ROOT)}:{call.lineno} {ast.unparse(call)}")
-    assert checked, "no call in the tree names an encoding: the mutant has nothing to remove"
+    return checked, missed
+
+
+@pytest.mark.parametrize("how", ["remove", "ascii"])
+def test_spoiling_any_named_encoding_in_the_tree_is_caught(how: str) -> None:
+    checked, missed = _mutate_encodings(how)
+    assert checked, "no call in the tree names an encoding: the mutant has nothing to spoil"
     assert not missed, "\n".join(missed)

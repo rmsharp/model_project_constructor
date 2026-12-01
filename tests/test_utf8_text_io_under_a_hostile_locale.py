@@ -68,20 +68,38 @@ CASES = [
 # A variable the child must not inherit: the locale family would undo the harness, PYTHON*
 # would re-point the interpreter (PYTHONPATH and PYTHONHOME leak a developer's source tree),
 # and the test runner's own variables would start coverage or pytest inside the child.
-_DROPPED = ("PYTHON", "PYTEST_", "COV_CORE", "COVERAGE", "LC_", "LANG")
+_DROPPED = ("PYTHON", "PYTEST_", "COV_CORE", "COVERAGE", "LC_", "LANG", "MPC_PROBE")
 
 
 def hostile_env(root: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(_DROPPED)}
     env.update(PYTHONUTF8="0", PYTHONCOERCECLOCALE="0", LC_ALL="C", PYTHONDONTWRITEBYTECODE="1")
-    # The package under test, from `root`, whether or not it is also installed editable.
+    # The package under test, from `root`, whether or not it is also installed editable. A
+    # PYTHONPATH the parent was given (an environment that provides its dependencies that way)
+    # follows, AFTER the repo's own source: another checkout on it can never shadow `root`.
+    inherited = [e for e in os.environ.get("PYTHONPATH", "").split(os.pathsep) if e]
     env["PYTHONPATH"] = os.pathsep.join(
-        [str(root / "src"), str(root / "packages" / "data-agent" / "src")]
+        [str(root / "src"), str(root / "packages" / "data-agent" / "src"), *inherited]
     )
     return env
 
 
+def _require_ascii_paths(*paths: Path) -> None:
+    """The child runs with an ASCII filesystem encoding (Linux; macOS 3.11 too), so a path with a
+    non-ASCII character reaches it surrogate-escaped and the failure names no encoding site: say
+    so instead. Windows is exempt (its filesystem encoding is UTF-8 whatever LC_ALL says)."""
+    if sys.platform == "win32":
+        return
+    bad = [str(p) for p in paths if not os.fsencode(p).isascii()]
+    if bad:
+        pytest.skip(
+            "the hostile child has an ASCII filesystem encoding and cannot start under a path "
+            f"with a non-ASCII character (set TMPDIR / move the checkout): {bad}"
+        )
+
+
 def run_child(root: Path, work: Path) -> dict[str, Any]:
+    _require_ascii_paths(root, work, Path(sys.prefix), Path(sys.executable))
     report = work / "report.json"
     done = subprocess.run(  # bytes in and out: the parent's own locale must not be involved
         [sys.executable, str(CHILD), str(root), str(work / "w"), str(report)],
@@ -104,7 +122,7 @@ def run_child(root: Path, work: Path) -> dict[str, Any]:
             f"python {canary['version']}): every case below would pass vacuously"
         )
         if sys.platform == "win32":
-            pytest.skip(message + "; this Windows is set to a UTF-8 system code page")
+            pytest.skip(message + "; this Windows' default code page can encode the test text")
         pytest.fail(message)
     return result
 
@@ -122,6 +140,7 @@ def test_the_child_ran_exactly_the_declared_cases(probe: dict[str, Any]) -> None
 def test_shipped_text_io_survives_a_non_utf8_default(probe: dict[str, Any], case: str) -> None:
     outcome = probe["cases"][case]
     assert outcome["ok"], outcome["error"]
+    assert outcome["hostile_after"], "an import changed the locale: this case ran as UTF-8"
 
 
 def test_this_module_and_its_child_hold_no_non_ascii_character() -> None:
@@ -131,52 +150,91 @@ def test_this_module_and_its_child_hold_no_non_ascii_character() -> None:
         assert path.read_bytes().isascii(), path.name
 
 
-# The proof that the cases can FAIL, not only pass: a copy of the shipped tree with ONE site's
-# encoding put back, run through the same child. Each mutant must turn red exactly the case that
-# reaches that site. The sites are named by their text, so a fix that moves one makes this test
-# say so ("did not apply") instead of passing on a tree it no longer describes.
+# The proof that the cases can FAIL, not only pass: a copy of the shipped tree with an encoding put
+# back, run through the same child. SITES is every fixed site a case can reach, named by its text,
+# so a fix that moves one makes the test say so ("the fix no longer reads ...") instead of passing
+# on a tree it no longer describes. Two tests use it: each of SAMPLED alone must turn red exactly
+# the one case that reaches it; and ALL of them together must turn every case red, which proves
+# no case can be gutted to a no-op unnoticed (the sampled six alone left nine such cases).
+# Not here, and held by the structural guard alone: the writes of ``json.dumps`` text (ASCII, so
+# no default can refuse them), the swallowed ``--version`` probes, and the example scripts.
 S = "src/model_project_constructor/"
 DA = "packages/data-agent/src/model_project_constructor_data_agent/"
 # The two OpenCode clients carry the same block; their ``--version`` probe is indented further, so
 # this text (16 spaces) is the ``_run`` call only.
 PIPE = '                encoding="utf-8",\n                timeout=self._timeout,'
 PIPE_REVERTED = "                timeout=self._timeout,"
-MUTANTS = [
-    # (id, file, text the fix wrote, what a revert puts back, the one case that must go red)
-    ("save", S + "orchestrator/checkpoints.py",
+SITES = [
+    # (id, the one case that reaches it, file, text the fix wrote, what a revert puts back)
+    ("save", "checkpoints.save", S + "orchestrator/checkpoints.py",
      'envelope.model_dump_json(indent=2), encoding="utf-8")',
-     "envelope.model_dump_json(indent=2))", "checkpoints.save"),
-    ("load", S + "orchestrator/checkpoints.py",
-     'path.read_text(encoding="utf-8")', "path.read_text()", "checkpoints.load"),
-    ("resume-read", "scripts/run_pipeline.py",
+     "envelope.model_dump_json(indent=2))"),
+    ("save-result", "checkpoints.save_result", S + "orchestrator/checkpoints.py",
+     'model.model_dump_json(indent=2), encoding="utf-8")', "model.model_dump_json(indent=2))"),
+    ("load", "checkpoints.load", S + "orchestrator/checkpoints.py",
+     'path.read_text(encoding="utf-8")', "path.read_text()"),
+    ("inventory", "adapters.load_curated_inventory", S + "orchestrator/adapters.py",
+     'path.read_text(encoding="utf-8")', "path.read_text()"),
+    ("yaml-fixture", "intake.cli.fixture_read+report_write", S + "agents/intake/fixture.py",
+     'p.read_text(encoding="utf-8")', "p.read_text()"),
+    ("website-intake", "website.cli.intake_read", S + "agents/website/cli.py",
+     'intake.read_text(encoding="utf-8")', "intake.read_text()"),
+    ("website-data", "website.cli.data_read", S + "agents/website/cli.py",
+     'data.read_text(encoding="utf-8")', "data.read_text()"),
+    ("request", "data_agent.cli.run:request_read+report_write", DA + "cli.py",
+     'json.loads(path.read_text(encoding="utf-8"))', "json.loads(path.read_text())"),
+    ("fixture-intake", "run_pipeline.load_intake_fixture", "scripts/run_pipeline.py",
+     'IntakeReport.model_validate_json(path.read_text(encoding="utf-8"))',
+     "IntakeReport.model_validate_json(path.read_text())"),
+    ("fixture-data", "run_pipeline.load_data_fixture", "scripts/run_pipeline.py",
+     'DataReport.model_validate_json(path.read_text(encoding="utf-8"))',
+     "DataReport.model_validate_json(path.read_text())"),
+    ("resume-read", "run_pipeline._handle_already_complete", "scripts/run_pipeline.py",
      'json.loads(result_path.read_text(encoding="utf-8"))',
-     "json.loads(result_path.read_text())", "run_pipeline._handle_already_complete"),
-    ("intake-pipe", S + "agents/intake/opencode_client.py", PIPE, PIPE_REVERTED,
-     "intake.opencode_client._run:text=True"),
-    ("data-agent-pipe", DA + "opencode_client.py", PIPE, PIPE_REVERTED,
-     "data_agent.opencode_client._run:text=True"),
-    ("scaffold-template", S + "agents/website/templates.py",
+     "json.loads(result_path.read_text())"),
+    ("scaffold-template", "website.templates.data_loading.read_sql",
+     S + "agents/website/templates.py",
      r"""'    return path.read_text(encoding="utf-8")\n'""",
-     r'''"    return path.read_text()\n"''', "website.templates.data_loading.read_sql"),
+     r'''"    return path.read_text()\n"'''),
+    ("intake-pipe", "intake.opencode_client._run:text=True",
+     S + "agents/intake/opencode_client.py", PIPE, PIPE_REVERTED),
+    ("data-agent-pipe", "data_agent.opencode_client._run:text=True",
+     DA + "opencode_client.py", PIPE, PIPE_REVERTED),
 ]  # fmt: skip
+SAMPLED = {"save", "load", "resume-read", "intake-pipe", "data-agent-pipe", "scaffold-template"}
+# A case that no encoding mutation can turn red: it only asserts the ASCII write still works.
+PINS = {"data_agent.cli.discover:inventory_write"}
 
 
-@pytest.mark.parametrize(
-    ("path", "fixed", "reverted", "expected"),
-    [pytest.param(*m[1:], id=m[0]) for m in MUTANTS],
-)
-def test_putting_one_encoding_back_turns_red_exactly_the_case_that_reaches_it(
-    tmp_path: Path, path: str, fixed: str, reverted: str, expected: str
-) -> None:
+def _mutated_tree(tmp_path: Path, sites: list[tuple[str, str, str, str, str]]) -> Path:
+    """A copy of the shipped tree with each site's fixed text replaced by its reverted text."""
     root = tmp_path / "tree"
     for part in ("src", "packages/data-agent/src", "scripts", "tests/fixtures"):
         shutil.copytree(
             REPO / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
         )
-    target = root / path
-    text = target.read_bytes().decode("utf-8")
-    assert text.count(fixed) == 1, f"the fix no longer reads {fixed!r}: update MUTANTS"
-    target.write_bytes(text.replace(fixed, reverted).encode("utf-8"))
-    result = run_child(root, tmp_path)
-    red = {name for name, outcome in result["cases"].items() if not outcome["ok"]}
-    assert red == {expected}
+    for _id, _case, path, fixed, reverted in sites:
+        target = root / path
+        target.chmod(target.stat().st_mode | 0o200)  # a read-only checkout copies read-only
+        text = target.read_bytes().decode("utf-8")
+        assert text.count(fixed) == 1, f"the fix no longer reads {fixed!r}: update SITES"
+        target.write_bytes(text.replace(fixed, reverted).encode("utf-8"))
+    return root
+
+
+def _red(result: dict[str, Any]) -> set[str]:
+    return {name for name, outcome in result["cases"].items() if not outcome["ok"]}
+
+
+@pytest.mark.parametrize("site", [s for s in SITES if s[0] in SAMPLED], ids=lambda s: s[0])
+def test_putting_one_encoding_back_turns_red_exactly_the_case_that_reaches_it(
+    tmp_path: Path, site: tuple[str, str, str, str, str]
+) -> None:
+    result = run_child(_mutated_tree(tmp_path, [site]), tmp_path)
+    assert _red(result) == {site[1]}
+
+
+def test_every_case_can_fail(tmp_path: Path) -> None:
+    result = run_child(_mutated_tree(tmp_path, SITES), tmp_path)
+    assert _red(result) == {site[1] for site in SITES}
+    assert sorted(result["cases"]) == sorted({s[1] for s in SITES} | PINS)

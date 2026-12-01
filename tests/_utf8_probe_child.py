@@ -73,23 +73,32 @@ def check(condition: bool, message: str) -> None:
 # --------------------------------------------------------------------- canary
 
 
-def canary() -> dict[str, object]:
-    """What this interpreter's default really does, by trying it -- not by trusting a name."""
+def hostile_now() -> tuple[bool, bool]:
+    """(a write of TEXT is refused, a read of its UTF-8 bytes does not come back equal), by trying
+    it with the default, no ``encoding=``. TEXT, not one character: a CJK code page encodes the
+    arrow and still refuses the e-acute, and either refusal makes the cases below meaningful."""
     probe = WORK / "canary"
-    probe.mkdir()
-    with open(probe / "enc.txt", "w") as handle:  # no encoding, on purpose: this IS the probe
-        default_encoding = handle.encoding
+    probe.mkdir(exist_ok=True)
     try:
-        (probe / "w.txt").write_text(ARROW)
+        (probe / "w.txt").write_text(TEXT)
         write_refused = False
     except UnicodeEncodeError:
         write_refused = True
     (probe / "r.txt").write_bytes(TEXT.encode("utf-8"))
     try:
-        read_back = (probe / "r.txt").read_text()
-        read_mangled = read_back != TEXT
+        read_mangled = (probe / "r.txt").read_text() != TEXT
     except UnicodeDecodeError:
         read_mangled = True
+    return write_refused, read_mangled
+
+
+def canary() -> dict[str, object]:
+    """What this interpreter's default really does, by trying it -- not by trusting a name."""
+    probe = WORK / "canary"
+    probe.mkdir(exist_ok=True)
+    with open(probe / "enc.txt", "w") as handle:  # no encoding, on purpose: this IS the probe
+        default_encoding = handle.encoding
+    write_refused, read_mangled = hostile_now()
     import model_project_constructor_data_agent
 
     import model_project_constructor
@@ -377,26 +386,35 @@ def _echo_runner(argv: list[str], **kwargs: object) -> subprocess.CompletedProce
 
 @case("intake.opencode_client._run:text=True")
 def _(_tmp: Path) -> None:
-    from model_project_constructor.agents.intake.opencode_client import OpenCodeLLMClient
+    from model_project_constructor.agents.intake.opencode_client import (
+        SYSTEM_USER_SEPARATOR,
+        OpenCodeLLMClient,
+    )
 
     client = OpenCodeLLMClient(executable=sys.executable, runner=_echo_runner)
     try:
         answer = client._run("system " + ARROW, "user " + EACUTE)  # noqa: SLF001
     finally:
         client.close()
-    check(ARROW in answer and EACUTE in answer, "prompt lost its non-ASCII: " + ascii(answer))
+    # Exact, not containment: a BOM or any other byte the pipe added would fail it.
+    expected = "system " + ARROW + SYSTEM_USER_SEPARATOR + "user " + EACUTE
+    check(answer == expected, "prompt differs after the pipe: " + ascii(answer))
 
 
 @case("data_agent.opencode_client._run:text=True")
 def _(_tmp: Path) -> None:
-    from model_project_constructor_data_agent.opencode_client import OpenCodeLLMClient
+    from model_project_constructor_data_agent.opencode_client import (
+        SYSTEM_USER_SEPARATOR,
+        OpenCodeLLMClient,
+    )
 
     client = OpenCodeLLMClient(executable=sys.executable, runner=_echo_runner)
     try:
         answer = client._run("system " + ARROW, "user " + EACUTE)  # noqa: SLF001
     finally:
         client.close()
-    check(ARROW in answer and EACUTE in answer, "prompt lost its non-ASCII: " + ascii(answer))
+    expected = "system " + ARROW + SYSTEM_USER_SEPARATOR + "user " + EACUTE
+    check(answer == expected, "prompt differs after the pipe: " + ascii(answer))
 
 
 # ------------------------------------------------------------------------ main
@@ -418,6 +436,11 @@ def main() -> None:
         except BaseException as exc:  # noqa: BLE001 -- a SystemExit or a typer Exit is a result too
             tail = "".join(traceback.format_exception_only(type(exc), exc)).strip()
             cases[name] = {"ok": False, "error": ascii(tail)[:400]}
+        # open()'s default is read from the locale at CALL time: an import that calls
+        # locale.setlocale(LC_CTYPE, a UTF-8 locale) would turn every later case into a UTF-8 run
+        # while the start-up canary still says "hostile". Probe again after each case.
+        refused, mangled = hostile_now()
+        cases[name]["hostile_after"] = refused and mangled
     report["cases"] = cases
     with open(REPORT, "w", encoding="ascii") as handle:
         handle.write(json.dumps(report))
