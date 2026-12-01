@@ -167,7 +167,7 @@ def run(
         if db is not None:
             db.close()
 
-    output.write_text(json.dumps(report.model_dump(mode="json"), indent=2))
+    output.write_text(json.dumps(report.model_dump(mode="json"), indent=2), encoding="utf-8")
     typer.echo(f"wrote {output} ({report.status})")
 
 
@@ -273,7 +273,7 @@ def discover(
     finally:
         db.close()
 
-    output.write_text(json.dumps(inventory.model_dump(mode="json"), indent=2))
+    output.write_text(json.dumps(inventory.model_dump(mode="json"), indent=2), encoding="utf-8")
     typer.echo(f"wrote {output} ({len(inventory.entries)} entries)")
 
     # Operator rulings, Session 261: a DEGRADED inventory is still written —
@@ -337,7 +337,7 @@ def discover(
 
 
 def _load_request(path: Path) -> DataRequest:
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     return DataRequest.model_validate(data)
 
 

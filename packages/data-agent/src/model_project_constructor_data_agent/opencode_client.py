@@ -250,6 +250,10 @@ class OpenCodeLLMClient(AnthropicLLMClient):
                 input=prompt,
                 capture_output=True,
                 text=True,
+                # The prompt carries characters (em dashes, U+2208) that a non-UTF-8 default
+                # cannot encode, and opencode answers in UTF-8: name it, or the pipes use the
+                # locale's codec (an ASCII or Latin-1 default raised on every call).
+                encoding="utf-8",
                 timeout=self._timeout,
                 check=False,
             )
@@ -346,6 +350,7 @@ class OpenCodeLLMClient(AnthropicLLMClient):
                     input="",
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
                     timeout=self._timeout,
                     check=False,
                 )
