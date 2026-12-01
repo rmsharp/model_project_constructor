@@ -147,6 +147,9 @@ _TRUNCATION_REASON = "length"
 #: Characters of a raw stream echoed into an error message.
 _TAIL_LIMIT = 500
 
+#: ``encoding="utf-8"`` is among the keyword arguments the shipped calls pass to a runner (with
+#: ``input``, ``capture_output``, ``text``, ``timeout`` and ``check``), so a stand-in must accept
+#: ``**kwargs``: a fixed signature raises ``TypeError``, and the ``--version`` probe swallows it.
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 
@@ -250,9 +253,9 @@ class OpenCodeLLMClient(AnthropicLLMClient):
                 input=prompt,
                 capture_output=True,
                 text=True,
-                # The prompt carries characters (em dashes, U+2208) that a non-UTF-8 default
-                # cannot encode, and opencode answers in UTF-8: name it, or the pipes use the
-                # locale's codec (an ASCII or Latin-1 default raised on every call).
+                # The summary and datasheet prompts carry characters (em dashes, a theta, a minus
+                # sign) that a non-UTF-8 default cannot encode, any reply may carry others, and
+                # opencode answers in UTF-8: name it, or the pipes use the locale's codec.
                 encoding="utf-8",
                 timeout=self._timeout,
                 check=False,

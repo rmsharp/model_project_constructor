@@ -140,6 +140,9 @@ _TRUNCATION_REASON = "length"
 #: Characters of a raw stream echoed into an error message.
 _TAIL_LIMIT = 500
 
+#: ``encoding="utf-8"`` is among the keyword arguments the shipped calls pass to a runner (with
+#: ``input``, ``capture_output``, ``text``, ``timeout`` and ``check``), so a stand-in must accept
+#: ``**kwargs``: a fixed signature raises ``TypeError``, and the ``--version`` probe swallows it.
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 

@@ -64,9 +64,10 @@ class CheckpointStore:
         run_dir = self._run_dir(envelope.run_id)
         run_dir.mkdir(parents=True, exist_ok=True)
         path = self._envelope_path(envelope.run_id, envelope.payload_type)
-        # UTF-8 is named, not left to the locale: pydantic writes non-ASCII as itself, which a
-        # cp1252 or ASCII default cannot encode (it raised after the data stage and left a
-        # 0-byte file that made --resume fail), and reads under such a default come back wrong.
+        # UTF-8 is named, not left to the locale: pydantic writes non-ASCII as itself. A default
+        # that cannot encode it (an ASCII default refuses any non-ASCII; cp1252 refuses an arrow
+        # or U+2208) raised after the stage that produced the text and left a 0-byte file that
+        # made --resume fail; one that can (cp1252 and U+00E9) wrote bytes a UTF-8 reader rejects.
         path.write_text(envelope.model_dump_json(indent=2), encoding="utf-8")
         return path
 
