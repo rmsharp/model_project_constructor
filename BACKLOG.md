@@ -414,7 +414,7 @@ validates, is written with exit 0, and then fails to load.
    traceback, `TypeError: string contains surrogates` out of LangGraph's checkpointer (exit 1), and
    `scripts/run_pipeline.py --live --host gitlab` with `MPC_NAMESPACE` set the same way dies at its own
    `print(f"... Target: {repo_target.namespace} ...")` (`scripts/run_pipeline.py:634`, `UnicodeEncodeError` under a UTF-8
-   locale), or, with `LANG=C`, in the checkpoint save (`PydanticSerializationError`, `checkpoints.py:70`, before the
+   locale), or, with `LANG=C`, in the checkpoint save (`PydanticSerializationError`, in `CheckpointStore.save`, before the
    website stage). `validate_namespace` (`orchestrator/config.py:360`) rejects a URL and nothing else, and the website
    command never calls it. Session 283's documents said, wrongly, that a surrogate namespace "now fails cleanly"; that is
    true of a direct call of the adapter only.
@@ -1204,7 +1204,7 @@ Session 275's own and was not put to the operator.**
    "Delete ... to retry" message) prints the status and the path, not the saved `failure_reason` or `project_url`, so
    the operator who has only run `--resume` does not read that a project may exist. The reason was on the first run's
    `Failure:` line and is in the file. **Small:** print both. (Left out of Session 275 as a separate change; the operator was not asked.)
-3. **The write of the result is neither atomic nor guarded** (`checkpoints.py:85`, `path.write_text`, after the
+3. **The write of the result is neither atomic nor guarded** (`CheckpointStore.save_result`, `path.write_text`, after the
    irreversible step). A second Ctrl-C inside the window (about 80 microseconds, as measured by the review) or a full disk leaves no
    file, which is the old duplicate, or a half-written one, which makes `--resume` crash with `JSONDecodeError`
    instead of refusing. In the interrupt branch the save runs inside the handler, so a failing save replaces the
