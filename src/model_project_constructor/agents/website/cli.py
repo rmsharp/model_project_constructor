@@ -222,8 +222,8 @@ def run(
         host_url if host_url is not None else REPO_PLATFORMS[host].default_api_url
     )
 
-    intake_report = IntakeReport.model_validate_json(intake.read_text())
-    data_report = DataReport.model_validate_json(data.read_text())
+    intake_report = IntakeReport.model_validate_json(intake.read_text(encoding="utf-8"))
+    data_report = DataReport.model_validate_json(data.read_text(encoding="utf-8"))
     target = RepoTarget(
         host_url=resolved_host_url,
         namespace=namespace,
@@ -274,7 +274,7 @@ def run(
     if output is None:
         typer.echo(text)
     else:
-        output.write_text(text)
+        output.write_text(text, encoding="utf-8")
         typer.echo(f"Wrote {output} (status={result.status})")
 
 

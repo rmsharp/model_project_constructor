@@ -71,7 +71,7 @@ def load_fixture(path: str | Path) -> dict[str, Any]:
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"Fixture not found: {p}")
-    data = yaml.safe_load(p.read_text())
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise IntakeLLMError(f"Fixture {p} is not a YAML mapping")
     schema = data.get("schema")

@@ -88,7 +88,7 @@ def run(
     if output is None:
         typer.echo(text)
     else:
-        output.write_text(text)
+        output.write_text(text, encoding="utf-8")
         typer.echo(f"Wrote {output} (status={report.status})")
 
 
