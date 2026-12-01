@@ -131,13 +131,13 @@ PILOT_DEFAULT_MODEL = "claude-opus-4-7"
 def load_intake_fixture() -> IntakeReport:
     """Load the subrogation intake report fixture."""
     path = FIXTURE_DIR / "subrogation_intake.json"
-    return IntakeReport.model_validate_json(path.read_text())
+    return IntakeReport.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def load_data_fixture() -> DataReport:
     """Load the sample data report fixture."""
     path = FIXTURE_DIR / "sample_datareport.json"
-    return DataReport.model_validate_json(path.read_text())
+    return DataReport.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def build_repo_target(host: str) -> RepoTarget:
@@ -457,7 +457,7 @@ def _handle_already_complete(store: CheckpointStore, run_id: str) -> None:
     ``CheckpointStore.save_result``).
     """
     result_path = store._result_path(run_id, "RepoProjectResult")  # noqa: SLF001
-    payload = json.loads(result_path.read_text())
+    payload = json.loads(result_path.read_text(encoding="utf-8"))
     status = payload.get("status", "UNKNOWN")
     # The address is the host's words (BACKLOG route 8). The adapters scrub what a host says NOW;
     # this one was read back from a file that may predate them, and ``json.loads`` has turned the

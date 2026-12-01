@@ -217,7 +217,7 @@ def load_curated_inventory(path: Path) -> DataSourceInventory:
     decide whether to surface these to the operator or halt the pipeline.
     """
 
-    return DataSourceInventory.model_validate_json(path.read_text())
+    return DataSourceInventory.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def merge_inventories(

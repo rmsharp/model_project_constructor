@@ -64,7 +64,10 @@ class CheckpointStore:
         run_dir = self._run_dir(envelope.run_id)
         run_dir.mkdir(parents=True, exist_ok=True)
         path = self._envelope_path(envelope.run_id, envelope.payload_type)
-        path.write_text(envelope.model_dump_json(indent=2))
+        # UTF-8 is named, not left to the locale: pydantic writes non-ASCII as itself, which a
+        # cp1252 or ASCII default cannot encode (it raised after the data stage and left a
+        # 0-byte file that made --resume fail), and reads under such a default come back wrong.
+        path.write_text(envelope.model_dump_json(indent=2), encoding="utf-8")
         return path
 
     def save_result(self, run_id: str, name: str, model: BaseModel) -> Path:
@@ -79,14 +82,14 @@ class CheckpointStore:
         run_dir = self._run_dir(run_id)
         run_dir.mkdir(parents=True, exist_ok=True)
         path = self._result_path(run_id, name)
-        path.write_text(model.model_dump_json(indent=2))
+        path.write_text(model.model_dump_json(indent=2), encoding="utf-8")
         return path
 
     def load(self, run_id: str, payload_type: str) -> HandoffEnvelope:
         """Read a previously-saved envelope. Raises ``FileNotFoundError``."""
 
         path = self._envelope_path(run_id, payload_type)
-        return HandoffEnvelope.model_validate_json(path.read_text())
+        return HandoffEnvelope.model_validate_json(path.read_text(encoding="utf-8"))
 
     def load_payload(self, run_id: str, payload_type: str) -> BaseModel:
         """Load an envelope and resolve its payload via the schema registry."""
