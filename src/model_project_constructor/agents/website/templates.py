@@ -365,7 +365,7 @@ def render_data_loading(*, project_slug: str, primary_query_names: list[str]) ->
         "def read_sql(query_name: str) -> str:\n"
         '    """Return the SQL text for a primary query by name."""\n'
         '    path = QUERIES_DIR / f"{query_name}.sql"\n'
-        "    return path.read_text()\n"
+        '    return path.read_text(encoding="utf-8")\n'
         "\n"
         "\n"
         "def load_primary(query_name: str) -> object:\n"

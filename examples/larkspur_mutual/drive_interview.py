@@ -116,7 +116,7 @@ def run(out_dir: Path = OUT) -> Path:
         app.state.store.close()
 
     target = out_dir / "intake_report.json"
-    target.write_text(report.model_dump_json(indent=2) + "\n")
+    target.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
     print(
         f"  report: status={report.status} questions_asked={report.questions_asked} "
         f"revision_cycles={report.revision_cycles} -> {target}"

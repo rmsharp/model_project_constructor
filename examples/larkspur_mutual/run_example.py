@@ -78,7 +78,7 @@ TARGET = RepoTarget(
 def main() -> int:
     print("1. Interview (the intake web UI, keyless, over HTTP):")
     report_path = drive_interview.run(OUT)
-    intake = IntakeReport.model_validate_json(report_path.read_text())
+    intake = IntakeReport.model_validate_json(report_path.read_text(encoding="utf-8"))
 
     print("\n2. Claims database (fictitious, generated):")
     figures = make_synthetic_db.build(OUT / "larkspur_claims.db")
@@ -128,8 +128,9 @@ def main() -> int:
     for path, content in project.files.items():
         destination = target / path
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(content)
-    (target / "EXAMPLE_NOTICE.md").write_text(NOTICE)  # on disk only; not in the repository client
+        destination.write_text(content, encoding="utf-8")
+    # On disk only; not in the repository client.
+    (target / "EXAMPLE_NOTICE.md").write_text(NOTICE, encoding="utf-8")
     print(
         f"\nThe scaffolded project ({len(project.files)} files, plus EXAMPLE_NOTICE.md) "
         f"is in {target}"
