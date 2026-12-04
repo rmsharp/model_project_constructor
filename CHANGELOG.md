@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] S328 — corrections to the handoff-log backlog item after an adversarial check
+- **Change:** `BACKLOG.md`, the same item. One sentence the entry below left in it was false: moving the first archive out of `docs/archive/` no longer drops the trimmer's refusal, because the second archive sets it (both would have to move). The re-open command now skips commits that only add a file (`--diff-filter=MDRT`), so the next sanctioned archive does not trip it; point 2 again says a forced trim needs its reason in the commit, and now says the generated proof passes wherever the cut fell; the lead-in no longer credits this session's text to Session 299; "`--check` is silent" became "raises no finding" (deleting the newer archive does move its baseline). Net below `## Open Items` against `36a8ff3`: −122 B.
+- **Non-commit actions:** three checkers (`wf_2f9cfe44-7f5`) against `2d08467`: in a fresh clone the full suite passed (10,678 passed, 16 skipped, 6 xfailed), as did ruff, mypy, the 18 proofs in `docs/architecture-history/` in both modes and both archive proofs; no receipt was lost or altered. The commit message of `446a381` puts the trimmer's rule in quotation marks in words no source uses; the exact wording is in that archive's entry below, and history is not rewritten.
+- **Commit/PR:** this commit
+- **Session:** S328 · **Verified:** the new command prints nothing today, and in a scratch clone prints a changed byte and a deletion but not an added archive; the moved-first-archive refusal and the proof's blindness to the cut, each reproduced there; both ledger guards.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S328 — the handoff-log backlog item says what the second archive changed
 - **Change:** `BACKLOG.md`, "The `HANDOFFS.md` archive is unwatched, and its next trim has a window" and its index row: point 2 restated for the next trim (fires above 196,608 B; needs `--force` from 246,672 B; the second one was forced and made no rate cut); point 1 now says the trimmer's `--check` is silent when either one of the two archives is deleted, and its re-open command covers both; point 3 gains two header instructions that are wrong as written (the command's path, the `git add` that omits this file). Net below `## Open Items`: −172 B. No item was closed: points 2 to 4 stay open.
 - **Commit/PR:** this commit

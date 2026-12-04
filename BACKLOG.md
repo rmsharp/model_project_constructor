@@ -2257,13 +2257,13 @@ not take `CHANGELOG.md`'s optional archiving), which the old item did not mentio
 taken: a ruling that puts it outside the read budget clears nothing (the 2026-09-14 ruling left every one of `CHANGELOG.md`'s
 dashboard flags in place, and no configuration can exempt a file), and accepting the flag only moves the same trim later.
 
-What the trim left, each measured by Session 299's workflow (`wf_de43bbc6-75c`) or at its close (point 1 was measured again, and ruled, in Session 308):
+What the first trim left, measured by Session 299's workflow (`wf_de43bbc6-75c`) or at its close; point 1 was measured again, and ruled, in Session 308; point 2 and part of 3 are Session 328's:
 
 1. **RULED, Session 308 (2026-11-10), by the operator at a picker: accept. Nothing in CI or in any test watches the archive or
    its proof, on purpose.** Do not "fix" it by any route below. CI's proof step globs `docs/architecture-history/*.verify.sh`
    only (`.github/workflows/ci.yml:81`), and the generated proof has no `--self-test` mode, so widening that glob (declined)
    turns the step red on its `SELF-TEST OK` check. Since Session 328 there are two archives, both under this ruling, and the
-   trimmer's `--check` is silent when either one alone is deleted.
+   trimmer's `--check` raises no finding when either one alone is deleted.
    - **What the proof does.** It reads git objects at the commit that last added the archive path, which it finds afresh on every
      run (`d03a5ac` today: `git show` of `d03a5ac^:HANDOFFS.md`, `d03a5ac:HANDOFFS.md` and the archive at `d03a5ac`), and reads
      the working tree only for a trim not yet committed. So it certifies the past. **Reproduced by the session** in a fresh clone
@@ -2285,20 +2285,20 @@ What the trim left, each measured by Session 299's workflow (`wf_de43bbc6-75c`) 
      first-committed blob and tolerating only `commit: pending` becoming a hash; the prototype caught a flip, an append, a delete
      and a delete-and-re-add and tolerated the sanctioned edit; it would need its own mutants, the two smallest existing proofs
      with a self-test being 305 lines with 9 mutants and 409 with 15). Also not taken: moving the archive and its proof into
-     `docs/architecture-history/` so the glob sees them, which breaks the header's path rule (`HANDOFFS.md:107`) and makes the
-     trimmer stop seeing the first archive (with one archive, `--check` printed `SRF_UNDEFINED`), silently dropping point 2's refusal.
+     `docs/architecture-history/` so the glob sees them, which breaks the header's path rule (`HANDOFFS.md:107`) and hides that
+     archive from the trimmer (with only one, that silently dropped point 2's refusal; now both would have to move).
    - **What stands, accepted** (as of the ruling): no commit has touched the archive or its proof since the trim commit, git
      history is its only write-once guard, and 19 of its 22 receipts still say `commit: pending`.
-   - **To re-open it:** `git log --oneline -- 'docs/archive/HANDOFFS-through-*.md'` (without `--follow`, which traces an
-     archive's content back into `HANDOFFS.md`'s history) prints a commit, other than the trims `d03a5ac` and `446a381`, that does
+   - **To re-open it:** `git log --oneline --diff-filter=MDRT -- 'docs/archive/HANDOFFS-through-*.md'` prints a commit that does
      more than turn a `commit: pending` line into a hash, or a sync brings a trimmer that emits a self-test mode (the synced one,
      v1.8.0, emits none).
 2. **The next trim has a window.** Session 328 made the second (`446a381`, `--cut 2026-11-14`: 31 receipts, 246,672 B to
    98,267 B), forced past `SRF_RED` on the operator's choice; the window before it, opened by the S318 claim, had closed at the
-   S320 close-out unused. The third fires above 196,608 B and needs `--force` from 246,672 B (probed in a scratch clone). This
-   lowered the level, not the rate (about 5.1 KB a receipt). `FRONTIER_PENDING_STUB` also applies: trim in its own commit, never
-   the one that finalizes the newest receipt. **Under the point 1 ruling** each new proof stays outside CI: run it
-   (`bash <proof>`) before the trim commit and after.
+   S320 close-out unused. The third fires above 196,608 B; from 246,672 B (a factor of 1.00 against `446a381`) it needs
+   `--force` and the reason in its commit. The second lowered the level, not the rate (about 5.1 KB a receipt).
+   `FRONTIER_PENDING_STUB` also applies: trim in its own commit, never the one that finalizes the newest receipt. **Under the
+   point 1 ruling** each new proof stays outside CI: run it (`bash <proof>`) before the trim commit and after, and check its
+   `records:` line against the new pointer, since it passes wherever the cut fell.
 3. **The header has small defects.** Its link to `docs/methodology/FRAMEWORK_APPARATUS.md#the-action-ledger`
    (`HANDOFFS.md:123`) is dead (the file is `methodology/FRAMEWORK_APPARATUS.md`), and it lacks the "retained receipt count" line
    the trimmer expects (`FRONTMATTER_FIELD_ABSENT`). Its command (`:98`) omits `methodology/`, and its `git add` (`:103`) omits
