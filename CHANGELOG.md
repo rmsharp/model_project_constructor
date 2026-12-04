@@ -16,6 +16,18 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] Ledger trim: `HANDOFFS.md` → `docs/archive/HANDOFFS-through-2026-11-14.md` (31 record(s), 246,672 B → 98,267 B)
+
+**Written by:** `methodology_trim.py` v1.8.0 — a tool action, not a session's judgment.
+Moved the oldest **31** record(s) (2026-10-04 → 2026-11-14) out of [`HANDOFFS.md`](HANDOFFS.md) into
+[`docs/archive/HANDOFFS-through-2026-11-14.md`](docs/archive/HANDOFFS-through-2026-11-14.md). Losslessness is asserted by L1 (records-zone concatenation), L2 (zone
+pinning) and L3 (record partition), and is **re-derivable** — run [`docs/archive/HANDOFFS-through-2026-11-14.md.verify.sh`](docs/archive/HANDOFFS-through-2026-11-14.md.verify.sh)
+rather than trusting a digest printed here. Live file 246,672 B → 98,267 B (−60.2%).
+- **Command (S328):** `python3 methodology/methodology_trim.py --file HANDOFFS.md --force --cut 2026-11-14 --write`: the tool's own computed cut, spelled out, on a clean date seam (S281 to S310 moved, S311 to S328 stayed).
+- **Why `--force`:** the tool refused (`SRF_RED` 1.2980 against `d03a5ac`: the file had grown back 147,705 B, more than the 113,796 B that archive removed). Its rule for red (heuristic H3, `docs/planning/framework-context-cost-plan.md` in the methodology repository, not carried here) is "do not archive again; the next deliverable is a rate cut, not another reset". This lowers the level and **makes no rate cut** (about 5.1 KB a receipt over S300 to S327). Forced on the operator's choice of this item at a picker that said it needed forcing: the file's own header says to archive when the trigger fires; the unforced window (over 196,608 B, under 212,763 B) opened at the S318 claim and closed at the S320 close-out with no trim; 15,472 B were left below 262,144 B.
+- **Session:** S328 · **Verified:** this archive's proof and the first one pass before this commit (nothing in CI runs either, by the Session 308 ruling); a separate byte check rebuilds the original 246,672 B exactly (sha256 `df55571a…`); 71 receipts across the live file and both archives, S259 to S328; both ledger guards.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S328 — pushed `96bb656` to GitHub: the web-interview security fix, without the audit commits
 - **Non-commit actions:** `git push origin 96bb656:master`, approved by the operator at a picker: a fast-forward of 45 commits from `3c4d3de`. Checked before pushing: the range holds neither of the audit's files and changes no path that publishes the tutorial website or the wiki; `gitleaks` 8.30.1 over the 45 commits found no leaks. `git ls-remote` afterwards showed `96bb656`. CI run 47430439051 on that commit succeeded (tests, lint, type check, ledger proofs, the data-agent decoupling test); it is the first CI run to cover Sessions 319 to 326.
 - **Change:** this entry only. Session 327's three commits and this session's stay unpushed: an ordinary push publishes the audit report, which describes unfixed weaknesses.
