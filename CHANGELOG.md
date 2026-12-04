@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] S328 — close out: the handoff log archived, learnings #463 to #467
+- **Change:** `SESSION_NOTES.md` (the claim stub replaced by the Session 328 record: what changed, method, Session 327's handoff scored 9/10, this session's self-assessment 7/10, what's next, key files, gotchas), `HANDOFFS.md` (the S328 receipt, `status: complete`), `PROJECT_LEARNINGS.md` (#463 to #467), `CLAUDE.md` (the learnings count line) and this entry. No item left `BACKLOG.md`.
+- **Non-commit actions:** the scouting workflow `wf_8b7d78a3-e8c` (4 agents, read-only against this tree; every write in scratch clones); a watch on the CI run the push started; a rehearsal of the Session 329 claim above this record in a throwaway clone. Nothing further was pushed.
+- **Commit/PR:** this commit
+- **Session:** S328 · **Verified:** both ledger guards run with this record in place and with a next claim rehearsed above it; both `docs/archive/` proofs re-run after the receipt was finalized.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S328 — corrections to the handoff-log backlog item after an adversarial check
 - **Change:** `BACKLOG.md`, the same item. One sentence the entry below left in it was false: moving the first archive out of `docs/archive/` no longer drops the trimmer's refusal, because the second archive sets it (both would have to move). The re-open command now skips commits that only add a file (`--diff-filter=MDRT`), so the next sanctioned archive does not trip it; point 2 again says a forced trim needs its reason in the commit, and now says the generated proof passes wherever the cut fell; the lead-in no longer credits this session's text to Session 299; "`--check` is silent" became "raises no finding" (deleting the newer archive does move its baseline). Net below `## Open Items` against `36a8ff3`: −122 B.
 - **Non-commit actions:** three checkers (`wf_2f9cfe44-7f5`) against `2d08467`: in a fresh clone the full suite passed (10,678 passed, 16 skipped, 6 xfailed), as did ruff, mypy, the 18 proofs in `docs/architecture-history/` in both modes and both archive proofs; no receipt was lost or altered. The commit message of `446a381` puts the trimmer's rule in quotation marks in words no source uses; the exact wording is in that archive's entry below, and history is not rewritten.

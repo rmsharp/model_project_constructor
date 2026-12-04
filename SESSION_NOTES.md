@@ -82,11 +82,40 @@ updates rather than contradicts.
 ## ACTIVE TASK
 
 ### What Session 328 Did
-**Deliverable:** Archive the handoff log `HANDOFFS.md` with its trimmer, before it passes 262,144 B, where a default read returns nothing (clone-readiness audit, step 2). The trimmer refuses without `--force` (`SRF_RED`); the operator chose the item at a picker that said so. (IN PROGRESS)
-**Started:** 2026-12-04
-**Status:** Session claimed. Work beginning. **Operator rulings this session:** push `96bb656` to GitHub (the security fix, without the three audit commits); archive the handoff log.
-**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (read at the claim).
-**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+**Deliverable:** **The handoff log `HANDOFFS.md` archived before it reached 262,144 B (clone-readiness audit, step 2) — COMPLETE: 246,672 B to 98,267 B, 31 receipts (S281 to S310) in `docs/archive/HANDOFFS-through-2026-11-14.md`, forced past the trimmer's `SRF_RED`, no receipt lost or altered.** Also, on the operator's approval, `96bb656` was pushed to GitHub (the web-interview security fix, without the audit commits) and its CI run passed.
+**Started:** 2026-12-04 · **Completed:** 2026-12-04
+**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`. **Ledger:** `CHANGELOG: written` — claim, push, archive, two backlog entries and this close-out, which is the newest.
+#### What changed
+Claim `b453895`. Push record `95df2db`. Archive `446a381` (`--force --cut 2026-11-14`; four files, no record edit). The handoff-log item in `BACKLOG.md`: `2d08467`, corrected in `8e40b31`. This close-out: `SESSION_NOTES.md`, `HANDOFFS.md`, `PROJECT_LEARNINGS.md` #463 to #467, `CLAUDE.md`'s count line, `CHANGELOG.md`.
+#### Method and verification
+**Operator rulings, at pickers:** push `96bb656`; area "make room"; item the archive, told it needed forcing. Before the push: a fast-forward of 45 commits, no audit file, no publishing path, `gitleaks` clean. CI run 47430439051 on `96bb656` succeeded (it covers Sessions 319 to 326). Scouting `wf_8b7d78a3-e8c` (4 agents, 0.93 M tokens) before any write: the tool's own cut falls on a clean date seam, and a second archive chains correctly. After the write, my own byte check rebuilt the original (sha256 `df55571a…`) and both archive proofs passed before and after the commit. Checkers `wf_2f9cfe44-7f5` (3 agents, 0.52 M) against `2d08467`: a fresh clone passed the full suite (10,678 passed, 16 skipped, 6 xfailed), ruff, mypy and the 18 ledger proofs in both modes; one false sentence of mine in the backlog item, and weaker wording, fixed in `8e40b31`. The commit message of `446a381` quotes the trimmer's rule in words no source uses; `CHANGELOG.md` has the exact words. **No runtime behavior changed; no gates are declared.**
+
+### Session 327 Handoff Evaluation (by Session 328)
+
+**Score: 9/10.**
+- **+** The push it recommended worked exactly as written (a plain fast-forward without the report). "Archive in 328 or 329", the refusal, `--force` and "read point 2 first" shaped the whole session, and the audit's step order made the picker easy. Both gotchas I could test held: the `BACKLOG.md` room (116 B) and that an ordinary push publishes the report. The Session 328 claim passed both guards first time.
+- **−** It gave the red rule as "do not archive again" without its other half (cut the growth rate), which the commit reason had to answer and which is not in this repository. It pointed at the backlog item but not at Session 299's record, where the first archive's alternative cuts were measured. **ROI: high.**
+
+### Session 328 Self-Assessment
+
+**Score: 7/10.**
+- **+** Oriented with plain reads and waited. Checked what a push would publish and scanned it before pushing. Archive alone in its commit, dry run first, my own byte check beside the tool's proof. Scouted before writing and had the result attacked after; verified the checkers' corrections myself before applying them.
+- **−** (1) Told the operator the CI run covered Sessions 319 to 327; it covered 319 to 326 (#466). (2) Left the push unrecorded for about 35 minutes (#465). (3) Wrote a false sentence into the backlog item, dropped from it the duty to state a reason when forcing, and gave a re-open command that would have fired on the next archive; checkers found all three (#464). (4) Misquoted the trimmer's rule in a commit message. (5) One check never ran and looked like a pass until I read its error line (#467). (6) About 1.45 M agent tokens and an hour of agents for a trim the tool runs in seconds.
+- **Decay term:** `HANDOFFS.md` 246,474 B at Phase 0 to 98,267 B at the archive (148,405 B moved out), about 101 KB with the finished receipt. `BACKLOG.md` 258,723 to 258,786 B: no item closed, and the room outside its index is under 240 B (in the rehearsal +230 B passed the guard and +240 B turned 7 tests red). `PROJECT_LEARNINGS.md` +5 rows. `SESSION_NOTES.md` 135,590 B at Phase 0 to about 142 KB with this record; no trim is due.
+
+**What's next** (estimates unless derived).
+1. **The operator picks from the audit's order** (`audits/2026-12-04-clone-readiness-audit.md` §3; steps 0 and 2 are done): step 4, real GitHub runs (B3; needs no answer); step 1, the `BACKLOG.md` cleanup, which is what makes room to file anything (needs Q24 and the rest of Q1: may the report ever be public); step 3, the restart fix (B2; Q4); step 5, data checks (B5; Q3).
+2. **Push:** GitHub is at `96bb656`. Sessions 327 and 328 are unpushed (9 commits with this close-out) and an ordinary push publishes the audit report. The decision is the operator's.
+3. **No ledger trim is due.** `SESSION_NOTES.md`'s seventeenth fires above 196,608 B (an estimate: Sessions 332 to 335). `HANDOFFS.md`'s third fires above 196,608 B and needs `--force` from 246,672 B (an estimate: Sessions 347 to 356).
+
+**Key files.** `HANDOFFS.md:176` (the new pointer block); `docs/archive/HANDOFFS-through-2026-11-14.md` and its `.verify.sh`; `BACKLOG.md:2249` (the handoff-log item; point 2 at `:2295`); `methodology/methodology_trim.py:278` and `:2405` (the refusal); `audits/2026-12-04-clone-readiness-audit.md:69` (order) and `:205` (questions); for step 4, `src/model_project_constructor/agents/website/github_adapter.py:111`; for step 3, `scripts/run_pipeline.py:149`; for step 5, `packages/data-agent/src/model_project_constructor_data_agent/nodes.py:156`.
+
+**Gotchas.**
+1. **Nothing watches `docs/archive/`** (ruled in Session 308), and its proofs pass wherever the cut fell: read the `records:` line. Enumerate receipts with `git ls-files 'docs/archive/HANDOFFS-*.md'`.
+2. **`HANDOFFS.md`'s header misleads at two lines:** the command at `:98` lacks `methodology/`, and the `git add` at `:103` omits `CHANGELOG.md`, which the trim writes.
+3. **`BACKLOG.md` is nearly full:** file nothing outside its index without removing as much; rehearse the next claim above your record before closing out (#456).
+4. The trimmer leaves the files it rewrites at mode 0600 on disk; git does not record it.
+5. Standing: never `git stash` (an old stash exists); do not edit `docs/wiki/`; do not run the `WIKI_CLONE= ` lines at `docs/planning/enterprise-migration.md:1384` and `:1434`; absolute paths in Bash; long checks on a `git clone --local`.
 
 ### What Session 327 Did
 **Deliverable:** **An audit of what must happen, and in what order, before this repository is cloned and adapted — COMPLETE: `audits/2026-12-04-clone-readiness-audit.md`.** Verdict: not ready. Five blockers, 56 further findings worth fixing first, a 28-step order of work (about 36 to 40 sessions; about 16 for a copy without the five blockers), 25 questions only the operator can answer, and which parts of `BACKLOG.md` belong in a backlog (about 89,000 bytes) and which do not (about 169,000). Nothing was fixed and `BACKLOG.md` was not changed.

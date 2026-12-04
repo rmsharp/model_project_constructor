@@ -184,8 +184,17 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 ```handoff
 session: S328
 date: 2026-12-04
-status: pending
-active_task: Archive HANDOFFS.md with its trimmer before it passes 262,144 B (clone-readiness audit, step 2). Claimed; work beginning.
+status: complete
+self_score: 7
+predecessor_score: 9
+active_task: Archive the handoff log (clone-readiness audit, step 2) -- COMPLETE: HANDOFFS.md 246,672 B to 98,267 B, 31 receipts (S281 to S310) in docs/archive/HANDOFFS-through-2026-11-14.md, forced past the trimmer's SRF_RED on the operator's choice; no receipt lost or altered. Also: 96bb656 pushed to GitHub on the operator's approval (the web-interview security fix, without the audit commits); its CI run 47430439051 succeeded and covers Sessions 319 to 326.
+what_was_done: b453895 the claim. 95df2db the push record. 446a381 the archive alone (--force --cut 2026-11-14, a clean date seam; the red rule's other half, cut the growth rate, was not done). 2d08467 and 8e40b31 the handoff-log item in BACKLOG.md, the second correcting a false sentence of mine that a checker found. This close-out: SESSION_NOTES.md, HANDOFFS.md, PROJECT_LEARNINGS.md #463 to #467, CLAUDE.md count 467, CHANGELOG.md. Two workflows after orientation: scouting wf_8b7d78a3-e8c (4 agents, 0.93 M tokens), checking wf_2f9cfe44-7f5 (3 agents, 0.52 M).
+next_steps: (1) The operator picks from audits/2026-12-04-clone-readiness-audit.md section 3: step 4 (real GitHub runs; needs no answer), step 1 (BACKLOG.md cleanup, which makes room to file anything; needs Q24 and whether the report may ever be public), step 3 (restart fix; Q4) or step 5 (data checks; Q3). (2) The push is the operator's: GitHub is at 96bb656, 9 commits are unpushed with this close-out, and an ordinary push publishes the audit report. (3) No ledger trim is due; the next HANDOFFS.md archive fires above 196,608 B and needs --force from 246,672 B (estimate: Sessions 347 to 356).
+key_files: HANDOFFS.md:176 (the new pointer block); docs/archive/HANDOFFS-through-2026-11-14.md.verify.sh:1; BACKLOG.md:2249 (the handoff-log item; point 2 at :2295); methodology/methodology_trim.py:278 and :2405; audits/2026-12-04-clone-readiness-audit.md:69 and :205; src/model_project_constructor/agents/website/github_adapter.py:111 (step 4); scripts/run_pipeline.py:149 (step 3); packages/data-agent/src/model_project_constructor_data_agent/nodes.py:156 (step 5).
+gotchas: (1) Nothing watches docs/archive/, and its proofs pass wherever the cut fell: read the proof's records: line. (2) This file's header command (:98) lacks methodology/ and its git add (:103) omits CHANGELOG.md. (3) BACKLOG.md has under 240 B of room outside its index (+230 B passes the guard, +240 B turns it red); rehearse the next claim before closing out (#456). (4) The trimmer leaves rewritten files at mode 0600. (5) Standing: never git stash; do not edit docs/wiki/; do not run the WIKI_CLONE= lines at docs/planning/enterprise-migration.md:1384 and :1434; absolute paths; long checks on a git clone --local.
+runtime_smoke: n/a -- ledger and backlog only; no program file changed and no gates are declared. Both ledger guards run before each commit; both docs/archive proofs exit 0 before and after the archive commit; on a fresh clone of 2d08467 the full suite passed (10,678 passed, 16 skipped, 6 xfailed), with ruff, mypy and the 18 docs/architecture-history proofs in both modes. The commits after 2d08467 change only ledgers and have not run on CI.
+changelog_ref: CHANGELOG.md "### 2026-12-04 · [ad hoc] S328 — close out: the handoff log archived, learnings #463 to #467"
+commit: 446a381
 ```
 
 ```handoff
