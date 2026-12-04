@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] S328 — pushed `96bb656` to GitHub: the web-interview security fix, without the audit commits
+- **Non-commit actions:** `git push origin 96bb656:master`, approved by the operator at a picker: a fast-forward of 45 commits from `3c4d3de`. Checked before pushing: the range holds neither of the audit's files and changes no path that publishes the tutorial website or the wiki; `gitleaks` 8.30.1 over the 45 commits found no leaks. `git ls-remote` afterwards showed `96bb656`. CI run 47430439051 on that commit succeeded (tests, lint, type check, ledger proofs, the data-agent decoupling test); it is the first CI run to cover Sessions 319 to 326.
+- **Change:** this entry only. Session 327's three commits and this session's stay unpushed: an ordinary push publishes the audit report, which describes unfixed weaknesses.
+- **Commit/PR:** this commit
+- **Session:** S328 · **Verified:** both ledger guards run before this commit.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S328 — claim: archive the handoff log `HANDOFFS.md` (in progress)
 - **Change:** `SESSION_NOTES.md` (the Session 328 claim stub), `HANDOFFS.md` (the S328 receipt, `status: pending`) and this entry.
 - **Non-commit actions:** none yet. At a picker the operator approved pushing `96bb656` (the last commit before the audit) to GitHub; the push follows this commit and is recorded when done.
