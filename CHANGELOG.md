@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] S328 — the handoff-log backlog item says what the second archive changed
+- **Change:** `BACKLOG.md`, "The `HANDOFFS.md` archive is unwatched, and its next trim has a window" and its index row: point 2 restated for the next trim (fires above 196,608 B; needs `--force` from 246,672 B; the second one was forced and made no rate cut); point 1 now says the trimmer's `--check` is silent when either one of the two archives is deleted, and its re-open command covers both; point 3 gains two header instructions that are wrong as written (the command's path, the `git add` that omits this file). Net below `## Open Items`: −172 B. No item was closed: points 2 to 4 stay open.
+- **Commit/PR:** this commit
+- **Session:** S328 · **Verified:** the three claims measured in a scratch clone of `446a381` (the window's edges by padding the live file; `--check` with each archive moved away; what the re-open command prints); both ledger guards.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] Ledger trim: `HANDOFFS.md` → `docs/archive/HANDOFFS-through-2026-11-14.md` (31 record(s), 246,672 B → 98,267 B)
 
 **Written by:** `methodology_trim.py` v1.8.0 — a tool action, not a session's judgment.
