@@ -82,11 +82,45 @@ updates rather than contradicts.
 ## ACTIVE TASK
 
 ### What Session 327 Did
-**Deliverable:** Audit of `BACKLOG.md` for a readiness order: which content is open work and which does not belong in a backlog, and which items must be addressed, and in what order, before this repository is ready for use. One report; `BACKLOG.md` itself is not restructured unless the operator asks. (IN PROGRESS)
-**Started:** 2026-12-04
-**Status:** Session claimed. Work beginning. **Operator rulings this session:** no workflow during orientation; use workflows for substantive tasks.
+**Deliverable:** **An audit of what must happen, and in what order, before this repository is cloned and adapted — COMPLETE: `audits/2026-12-04-clone-readiness-audit.md`.** Verdict: not ready. Five blockers, 56 further findings worth fixing first, a 28-step order of work (about 36 to 40 sessions; about 16 for a copy without the five blockers), 25 questions only the operator can answer, and which parts of `BACKLOG.md` belong in a backlog (about 89,000 bytes) and which do not (about 169,000). Nothing was fixed and `BACKLOG.md` was not changed.
+**Started:** 2026-12-04 · **Completed:** 2026-12-04
 **Workstream:** `methodology/workstreams/AUDIT_WORKSTREAM.md`.
-**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+**Ledger:** `CHANGELOG: written` — the claim, the audit and this close-out each have an entry; this close-out's is the newest.
+#### What changed
+Claim `b1654c4`. Audit `beeaca8`: the report, `audits/2026-12-04-backlog-blocks.tsv` (`BACKLOG.md` at `96bb656` classified block by block, 181 restated open points) and `CHANGELOG.md`. This close-out: `SESSION_NOTES.md`, `HANDOFFS.md`, `PROJECT_LEARNINGS.md` #457 to #462, `CLAUDE.md`'s count line, `CHANGELOG.md`.
+#### The answer, in short
+**Operator rulings:** ready means cloned and adapted for a company's use; finished projects on both GitLab and GitHub; Anthropic's service and Amazon Bedrock; interface undecided (a web page is useful, scripts not to be ruled out). No workflow during orientation; use them for substantive tasks.
+**Blockers:** B1 GitHub is 45 commits behind and lacks a security fix to the web interview; B2 a restart without the real-model option fills a run with example data and reports success; B3 real GitHub runs should fail (an empty repository; not tried on GitHub); B4 the web interview has no sign-in and names collide; B5 a data check passes if its query returns any row, a rule the model is never told.
+#### Method and verification
+Four workflows after orientation (21 agents, about 5.9 M tokens): nine readers, seven skeptics, two on late findings, three attacking the draft; 88 verdicts, 54 confirmed, 34 in part, none refuted. Probes ran in throwaway copies; a fresh clone passed (10,678 passed on macOS). Both ledger guards ran before each commit; `gitleaks` 8.30.1 found nothing in the two new files. **No runtime behavior changed, and no gates are declared.** Not run: any call to a real model service or repository host with a credential; a Linux CI run. **A nudge, stated plainly:** the rehearsed Session 328 claim turned `test_next_state[after-a-wide-close-out-then-claim]` red; removing blank lines from this record (one sufficed; three went) made both guards pass at six stub sizes. That is the filed knife-edge, still unfixed.
+
+### Session 326 Handoff Evaluation (by Session 327)
+
+**Score: 8/10.**
+- **+** The derived figures held: "45 after this close-out" was exact, as were the sizes of `SESSION_NOTES.md` and `HANDOFFS.md` at `96bb656`; the rehearsed claim held (mine passed first time); every standing gotcha held.
+- **−** `BACKLOG.md` was given as 258,707 B with 3,437 B of room; `96bb656` holds 258,723 B (3,421). It gave the `HANDOFFS.md` size without saying that only about three sessions of room remained or that its trim would need forcing, and "the push is the operator's" did not say the unpushed commits include a security fix. **ROI: high.**
+
+### Session 327 Self-Assessment
+
+**Score: 6/10.**
+- **+** Asked what "ready" meant before auditing; found five blockers, two of them in no backlog item; had findings attacked by skeptics and the draft by three reviewers; saved the block classification so the cleanup need not start over; checked the recommended push and the trim refusal against the tree.
+- **−** (1) Started a workflow during orientation, then stopped it when the operator had only asked questions: two corrections. (2) The draft recommended a cleanup that would have deleted the index the operator asked for, and stated three things as universal that were false (#459, #461); reviewers caught them, not I. (3) The draft carried more detail on one security weakness than a file that may become public should, until a reviewer said so. (4) Costly and long: about 5.9 M agent tokens and a 65 KB report where the operator wanted a sense of order; sections 1 and 3 carry it. (5) GitHub and Bedrock statements rest on documentation and stand-ins.
+- **Decay term:** `BACKLOG.md` unchanged at 258,723 B (3,421 B below the refusal; about 116 B of usable room); `HANDOFFS.md` 242,584 to 246,474 B (15,670 B below the refusal); `PROJECT_LEARNINGS.md` +6 rows; two new files in `audits/`, about 108 KB, outside every budget. **This session removed nothing; the report's first steps are the removals.** No `SESSION_NOTES.md` trim is due.
+
+**What's next** (estimates unless derived).
+1. **The operator reads the report's sections 1, 3 and 5 and picks.** Q1 first: `git push origin 96bb656:master` publishes the security fix without the report. Q5 should be settled before any later push. Nothing was pushed.
+2. **Time-bound: report step 2, archive `HANDOFFS.md`, in Session 328 or 329** (at about 5 KB a session it passes 262,144 B during Session 330, an estimate). Its dry run today refuses: `SRF_RED 1.2644`, exit 2; `--write` needs `--force`, and the tool's own rule for red says not to archive again, so read `BACKLOG.md` "The `HANDOFFS.md` archive is unwatched" point 2 first and give the reason in the commit.
+3. Then report step 4 (real GitHub runs; needs no answer), step 1 (backlog cleanup; Q1, Q24), step 3 (Q4) or step 5 (Q3).
+
+**Key files.** `audits/2026-12-04-clone-readiness-audit.md:69` (section 3, the order), `:205` (questions), `:403` (open points hiding in closed blocks), `:428` (how to clean `BACKLOG.md`); `audits/2026-12-04-backlog-blocks.tsv`; `packages/data-agent/src/model_project_constructor_data_agent/nodes.py:156` (B5); `src/model_project_constructor/agents/website/github_adapter.py:111` (B3); `src/model_project_constructor/ui/intake/app.py:179` (B4); `scripts/run_pipeline.py:149` (B2, R2, F2); `BACKLOG.md:2249`.
+
+**Gotchas.**
+1. **File nothing in `BACKLOG.md` before removing text:** from 117 B of growth below `## Open Items`, the self-checks in `tests/test_read_budget.py` fail. The same file is knife-edged on this ledger too: rehearse the next claim above your record before closing out (#456).
+2. **Do not clean `BACKLOG.md` mechanically from the `.tsv`** (report 7.6); a block marked "no" can hold an open point (7.5).
+3. **Do not run the `WIKI_CLONE= ` lines** at `docs/planning/enterprise-migration.md:1384` and `:1434`: they would publish to the public wiki.
+4. **An ordinary push publishes the report**, which describes unfixed weaknesses. The push is the operator's.
+5. The findings come from AI agents; "one reader" and "one worker" rows were not re-tested.
+6. Standing: never `git stash` (an old stash exists); do not edit `docs/wiki/`; absolute paths in Bash; long checks on a `git clone --local`, a fresh clone needs `uv sync --extra agents --extra ui --extra dev`; never pipe a gate through `tail` (#451).
 
 ### What Session 326 Did
 **Deliverable:** **The locale-encoding file writes and reads (`BACKLOG.md`, "Also standing") — COMPLETE: shipped code now names UTF-8 at all 24 places it reads or writes a text file (15 in `src`, `packages` and `scripts` that the filing named or implied, four `text=True` subprocess pipes in the two OpenCode clients that it never named, the scaffold template's emitted `read_text()`, and four example-script sites), and two tests hold it: a source-scanning guard and a module that runs the code under a non-UTF-8 default.** Before, under a default that is not UTF-8 (Windows cp1252, an ASCII default) the checkpoint writes raised after the stage that produced the text and left a 0-byte file that made `--resume` fail, every read of non-ASCII UTF-8 raised, and under Latin-1 a read silently returned wrong text (the website agent ended `COMPLETE` with a mangled committed report). **The filing was narrower and wider than it said:** `website/cli.py:277` and three other writes of `json.dumps` text cannot fail (that text is ASCII), while the four OpenCode pipe calls fail on every call off a UTF-8 locale and no test reached them (the runner is the test seam). The operator chose the area at one picker after "go" with the workflow-authoring reference loaded, and at a second picker chose to sidestep, not repair, a filed read-budget guard knife-edge that turned my claim red. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
