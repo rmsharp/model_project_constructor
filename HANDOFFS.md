@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S327
+date: 2026-12-04
+status: pending
+active_task: Audit of BACKLOG.md for a readiness order -- what is open work, what does not belong there, and what must be done in what order before the repository is ready for use. Claimed; work beginning.
+```
+
+```handoff
 session: S326
 date: 2026-12-01
 status: complete

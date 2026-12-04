@@ -81,6 +81,13 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 327 Did
+**Deliverable:** Audit of `BACKLOG.md` for a readiness order: which content is open work and which does not belong in a backlog, and which items must be addressed, and in what order, before this repository is ready for use. One report; `BACKLOG.md` itself is not restructured unless the operator asks. (IN PROGRESS)
+**Started:** 2026-12-04
+**Status:** Session claimed. Work beginning. **Operator rulings this session:** no workflow during orientation; use workflows for substantive tasks.
+**Workstream:** `methodology/workstreams/AUDIT_WORKSTREAM.md`.
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 326 Did
 **Deliverable:** **The locale-encoding file writes and reads (`BACKLOG.md`, "Also standing") — COMPLETE: shipped code now names UTF-8 at all 24 places it reads or writes a text file (15 in `src`, `packages` and `scripts` that the filing named or implied, four `text=True` subprocess pipes in the two OpenCode clients that it never named, the scaffold template's emitted `read_text()`, and four example-script sites), and two tests hold it: a source-scanning guard and a module that runs the code under a non-UTF-8 default.** Before, under a default that is not UTF-8 (Windows cp1252, an ASCII default) the checkpoint writes raised after the stage that produced the text and left a 0-byte file that made `--resume` fail, every read of non-ASCII UTF-8 raised, and under Latin-1 a read silently returned wrong text (the website agent ended `COMPLETE` with a mangled committed report). **The filing was narrower and wider than it said:** `website/cli.py:277` and three other writes of `json.dumps` text cannot fail (that text is ASCII), while the four OpenCode pipe calls fail on every call off a UTF-8 locale and no test reached them (the runner is the test seam). The operator chose the area at one picker after "go" with the workflow-authoring reference loaded, and at a second picker chose to sidestep, not repair, a filed read-budget guard knife-edge that turned my claim red. **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`.
 **Started:** 2026-11-30 · **Completed:** 2026-12-01 (ledger-entry time; the session crossed midnight).
