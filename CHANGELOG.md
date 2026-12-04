@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] S327 — the clone-readiness audit: a recommended order of work, and what in `BACKLOG.md` does not belong
+- **Change:** new `audits/2026-12-04-clone-readiness-audit.md` (five blockers, 56 further findings worth fixing before the repository is cloned, a 28-step order of work, 25 questions for the operator, the analysis of `BACKLOG.md`) and new `audits/2026-12-04-backlog-blocks.tsv` (`BACKLOG.md` at `96bb656` classified block by block, with 181 restated open points). No program file and no `BACKLOG.md` line changed.
+- **Non-commit actions:** one picker asked the operator what "ready" means (four questions); four multi-agent workflows after orientation (`wf_115f7445-e11` understand, `wf_f96e51f5-d8d` disprove, `wf_fe8651a8-072` disprove the late findings, `wf_b2a9bead-002` attack the report; 21 agents, about 5.9 million subagent tokens); probes ran in throwaway copies against stand-ins; `git ls-remote origin` (a read-only listing of branch heads); one agent downloaded the whole public Python vulnerability database (nothing about the project was sent); agents read public repository-host documentation. No paid or credentialed call; nothing pushed or published.
+- **Commit/PR:** this commit
+- **Session:** S327 · **Verified:** three agents attacked the draft (facts; order and completeness; readability) and their corrections are in it; `gitleaks` 8.30.1 on both new files, no leaks; both ledger guards run before this commit. Not run: anything against a real model service or repository host.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S327 — claim: audit `BACKLOG.md` for a readiness order (in progress)
 - **Change:** `SESSION_NOTES.md` (the Session 327 claim stub), `HANDOFFS.md` (the S327 receipt, `status: pending`) and this entry.
 - **Non-commit actions:** at orientation the session started a multi-agent workflow (`wf_d4548fb0-dbf`), then stopped it when the operator had only asked questions about it; none of its agents had returned a result, and the repository was unchanged. The operator ruled: no workflow during orientation, workflows for substantive tasks (saved to the session's auto-memory, outside the repository).

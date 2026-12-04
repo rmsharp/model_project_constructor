@@ -1,0 +1,444 @@
+# BACKLOG.md as of commit 96bb656, classified for audits/2026-12-04-clone-readiness-audit.md (Session 327).
+# A judgement by AI readers, not a measurement. A later checker found a few open points inside blocks
+# marked "no" (report section 7.5): read a block before removing it. Line numbers are those of 96bb656.
+#
+# Part 1: blocks
+block_lines	belongs_in_backlog	kind	label
+1-6	yes	orientation-aid	File title and the 'Open work only' rule
+7-17	no	session-apparatus-process	Index preamble: why the plain-language index exists and how to maintain it
+18-33	no	orientation-aid	Vocabulary for the model-quality gate (providers, sweep, transient, eight measurements)
+34-40	no	orientation-aid	Introduction to the summary table ('Five of these are one complaint')
+41-42	no	duplicate-of-another-block	Summary table header
+43	no	duplicate-of-another-block	Row: web page function-call hole leftovers
+44	no	duplicate-of-another-block	Row: re-measure the OpenCode route
+45	no	duplicate-of-another-block	Row: two test sweeps stay silent about dropped samples
+46	no	duplicate-of-another-block	Row: a glitch is scored differently per provider
+47	no	duplicate-of-another-block	Row: no circuit breaker in the live test sweep
+48	no	duplicate-of-another-block	Row: a missing API key scores as 45 failures
+49	no	duplicate-of-another-block	Row: the gate measures one of three database prompts
+50	no	duplicate-of-another-block	Row: archived session notes are too large to read at once
+51	no	duplicate-of-another-block	Row: a clean git merge publishes no wiki change
+52	no	duplicate-of-another-block	Row: two finished plans still in the active-plans folder
+53	no	duplicate-of-another-block	Row: enterprise migration
+54	no	duplicate-of-another-block	Row: channels that write a file that will not reload
+55	no	duplicate-of-another-block	Row: run crashes on a binary database value
+56	no	duplicate-of-another-block	Row: five more routes can print database or error text
+57	no	duplicate-of-another-block	Row: project id, branch and commit reference not encoded
+58	no	duplicate-of-another-block	Row: defects found by running a made-up company
+59	no	duplicate-of-another-block	Row: what the generated project still gets wrong
+60	no	duplicate-of-another-block	Row: what the read-only database wrapper left
+61	no	duplicate-of-another-block	Row: follow-ups from the wrong-shape reply fix
+62	no	duplicate-of-another-block	Row: website crash result and unguarded write
+63	no	duplicate-of-another-block	Row: run log names only the error class
+64	no	duplicate-of-another-block	Row: one more place logs a model's error text
+65	no	duplicate-of-another-block	Row: scripted intake gives one name to four stop reasons
+66	no	duplicate-of-another-block	Row: an empty model reply gives a complete data report with no queries
+67	no	duplicate-of-another-block	Row: log level setting is used by nothing
+68	no	duplicate-of-another-block	Row: automated tests run on one Python version
+69	no	duplicate-of-another-block	Row: three automation actions use an old Node version
+70	no	duplicate-of-another-block	Row: argument errors print a typed password or token
+71	no	duplicate-of-another-block	Row: API key ending in a line break is quoted in the error chain
+72	no	duplicate-of-another-block	Row: follow-ups from the password fix
+73	no	duplicate-of-another-block	Row: password masking is slow on some text
+74	no	duplicate-of-another-block	Row: only one minimum dependency version was checked
+75	no	duplicate-of-another-block	Row: tests need Click 8.2 and nothing declares it
+76	no	duplicate-of-another-block	Row: a bad database address still exits successfully
+77	no	closed-or-historical	Row: OpenCode build record ('Nothing to execute')
+78	no	closed-or-historical	Row: SQL execution measurement, CLOSED ('Nothing to do')
+79-80	no	duplicate-of-another-block	Row: documentation tool has no version ceiling (followed by a blank line that breaks the table)
+81	no	duplicate-of-another-block	Row: README test counts are typed by hand
+82-83	no	duplicate-of-another-block	Row: wiki contributor page has an older test census
+84-85	no	closed-or-historical	Row: are the session-notes size budgets worth it (answered and executed)
+86	no	duplicate-of-another-block	Row: a self-check cannot see a partly inert test mutation
+87	no	duplicate-of-another-block	Row: two archive proofs are unguarded
+88	no	duplicate-of-another-block	Row: a quotation can defeat one proof's self-test
+89	no	duplicate-of-another-block	Row: later archive table rows are checked only in form
+90	no	duplicate-of-another-block	Row: size guard cannot model one close-out sequence
+91	no	duplicate-of-another-block	Row: session-notes header grows with every archive
+92	no	session-apparatus-process	Row: a list in the session-notes header has no size limit
+93	no	duplicate-of-another-block	Row: handoff archive is unwatched and its next trim has a window
+94	no	duplicate-of-another-block	Row: the proof loop is written twice
+95-96	yes	open-work	Also standing: stale sentences in the test-harness README, the automation file, test comments and one backlog item
+97-98	yes	open-work	Also standing: the Anthropic library has no upper version limit
+99-102	yes	open-work	Also standing: seven leftovers from the text-encoding fix
+103-104	yes	orientation-aid	'Open Items' heading
+105-108	no	closed-or-historical	Web page function-call hole: what was closed
+109	yes	open-work	Point 1: website agent graph has no state check and its comment invites an unsafe saver
+110	no	reference-material	Point 2: two other saver constructors are not protected (unused here)
+111	yes	open-work	Point 3: the state check does not look inside some object types
+112	no	reference-material	Point 4: old stored rows are never cleaned
+113-114	no	reference-material	Point 5: limits of the tests
+115-127	no	closed-or-historical	OpenCode route: the accepted decision and research pointers
+128-139	no	closed-or-historical	OpenCode: design document done
+140-148	no	provenance-method-or-measurement-narrative	OpenCode: live verification trial done
+149-160	no	provenance-method-or-measurement-narrative	OpenCode: seven corrections found by the trial
+161-168	no	closed-or-historical	OpenCode: build of both clients done
+169-172	no	closed-or-historical	OpenCode: 'wired but entirely unmeasured'
+173-183	no	closed-or-historical	OpenCode: test wiring and documentation done
+184-194	no	closed-or-historical	OpenCode: unplanned test-harness repair done
+195-199	no	closed-or-historical	OpenCode: first full measurement and its failing verdict
+200-205	no	provenance-method-or-measurement-narrative	OpenCode: cost and quality results
+206-215	no	closed-or-historical	SQL execution measurement: CLOSED summary
+216-220	yes	operator-decision-pending	Open tail: the OpenCode switch decision
+221-232	no	closed-or-historical	Historical: database dialect cause fixed
+233-244	no	closed-or-historical	Historical: 'the re-measure is what remains'
+245-248	yes	open-work	Still open on the OpenCode route: default model and a second-vendor run
+249-267	yes	open-work	The quality gate checks only one of three database prompts
+268-274	yes	operator-decision-pending	Re-measure OpenCode: why it is open
+275-292	no	provenance-method-or-measurement-narrative	Re-measure OpenCode: cost and reading rules
+293-317	yes	open-work	Two test surfaces stay silent about dropped samples
+318-346	yes	open-work	A momentary glitch is scored differently per provider
+347-355	no	closed-or-historical	Bad database address: what was already fixed
+356-365	yes	operator-decision-pending	Bad database address: the remaining option (report still says complete, exit success)
+366-371	no	provenance-method-or-measurement-narrative	Why it was not done earlier
+372-377	yes	operator-decision-pending	The three choices
+378-387	no	reference-material	Precedent from a sibling command
+388-395	yes	open-work	Unreadable-output channels: introduction
+396-400	yes	open-work	Channel 1: data request file
+401-405	yes	open-work	Channel 2: custom language-model client
+406-408	yes	open-work	Channel 3: interview identifiers
+409-421	yes	open-work	Channel 4: namespace argument
+422-432	yes	operator-decision-pending	Fix sketch and the rulings needed
+433-446	yes	open-work	Run crashes at the end on a binary database value
+447-458	no	provenance-method-or-measurement-narrative	Error-text routes: filing history and method
+459-461	yes	open-work	Route 1: control characters from an unreadable database address
+462-473	yes	open-work	Route 2: warnings and logs printed by the database library
+474-479	yes	operator-decision-pending	Route 3: table and column names saved as they are
+480-481	yes	open-work	Route 4: output path echoed
+482-495	no	closed-or-historical	Route 5: closed; one unbuilt guard test
+496-508	yes	open-work	Route 6: the website templates trust report text; whole report and sample rows are committed
+509-535	no	closed-or-historical	Route 7: repository error text, CLOSED
+536-579	no	closed-or-historical	Route 8: repository success values, CLOSED
+580-597	no	closed-or-historical	Route 9: data agent could crash building its report, CLOSED
+598-602	no	declined-or-ruled-no	Invisible formatting characters left alone on purpose
+603-606	no	duplicate-of-another-block	Cost summary of the routes
+607-631	no	closed-or-historical	Id and branch item: history of the earlier fix
+632-670	no	closed-or-historical	Three more crash causes closed; holds one pending ruling on a 64-level nesting limit (lines 642-654)
+671-675	yes	open-work	Point 1: identifiers put into web addresses unencoded
+676-679	yes	operator-decision-pending	Point 2: one wiki sentence is imprecise
+680-689	yes	open-work	Point 3: automated tests cover one version of the web library
+690-700	no	provenance-method-or-measurement-narrative	Made-up company run: introduction
+701-709	no	closed-or-historical	Point 2: generated-project defects, fixed
+710-722	yes	operator-decision-pending	Point 3: host token mix-up, fixed except the shared address setting
+723-727	yes	operator-decision-pending	Point 4: the GitHub live path probably fails
+728-732	yes	open-work	Point 5: data facts from the interview are not passed on
+733-738	yes	operator-decision-pending	Point 6: no route from a finished interview into the pipeline
+739-742	yes	open-work	Point 7: a failed quality check carries no count
+743-747	yes	open-work	Point 8: smaller scaffold and web-page gaps
+748-751	yes	operator-decision-pending	Point 9: nothing runs the example
+752-757	no	provenance-method-or-measurement-narrative	Scaffold leftovers: heading and framing (which session found them, review method, which point numbers are already fixed)
+758-763	no	closed-or-historical	Point (1) governance documents citing missing files: marked fixed
+764	no	closed-or-historical	Point (1) 'What was done' pointer
+765-770	no	declined-or-ruled-no	Point (1) declined options
+771-780	no	reference-material	Point (1) 'Still true': limits of the new citation test
+781-784	no	closed-or-historical	Header: three questions ruled and all fixed
+785-792	no	closed-or-historical	Ruling (i) model card names documents: fixed, cost accepted, declined options
+793-801	no	declined-or-ruled-no	Ruling (ii) EU law file states its scope: fixed, accepted costs, declined options; one sentence still awaits a compliance owner
+802-811	no	closed-or-historical	Ruling (iii) website step re-checks the intake report: fixed, accepted costs, declined options
+812-820	yes	open-work	Unruled findings (first batch): monitoring cadence, unknown regulation names, loose yes/no reading, silent defaults, placeholder label
+821-823	yes	open-work	Unruled: data report not re-checked; a report that cannot be dumped still raises
+824-830	yes	open-work	Unruled: wording of two generated lines, a test gap, a type error in the model card builder
+831-833	no	closed-or-historical	History of the crash-on-bad-value family fixed over three sessions
+834-838	yes	open-work	Unruled: script-file value types, web session after a failed step; one closed item
+839-851 (open sub-points)	yes	open-work	Review list sub-points (i), (iii), (iv), (viii), (ix)
+839-851 (closed sub-points)	no	closed-or-historical	Review list sub-points (ii), (v), (vi), (vii) marked closed
+852-856	yes	open-work	Saved-state serializer leftovers and missing library minimum versions
+856-858	yes	open-work	Unruled: large integer in a data check; one wiki type line
+860-863	no	closed-or-historical	Point (2) regulatory mapping file: marked fixed, with the rejected alternative
+864-866	yes	open-work	Point (2) 'Still true': late-written files are not in the mapping set
+868-872	no	closed-or-historical	Point (3) quotes in names broke generated Python: fixed
+874-879	yes	open-work	Point (4) project names that clash with imported libraries
+881-887	yes	open-work	Point (5) generated project does not say what it needs
+889-897	yes	operator-decision-pending	Point (6) stale wiki pages and readme map
+899-902	no	orientation-aid	Point (7) introduction
+903-917	no	closed-or-historical	(7)(a) names used as file paths: fixed, with design narrative
+919-937	no	closed-or-historical	(7)(b) report text run by the notebook renderer: fixed, with measurement narrative and costs
+938-941	no	closed-or-historical	(7)(c) terminal escape codes: closed as a side effect
+942-944	yes	open-work	(7)(d) unwritable character in a name crashes the website step
+945-954	no	closed-or-historical	(7)(e) text copies of reports: settled and done
+955-994	no	provenance-method-or-measurement-narrative	(7)(g) raw typesetting and web markup: settled, attack rounds, accepted costs, unmeasured list
+995-1010	no	declined-or-ruled-no	(7)(g) strikeout cost: accepted, with measurements
+1011-1022	no	declined-or-ruled-no	(7)(g) strikeout remedy priced and not adopted
+1023-1025	yes	open-work	(7)(g) two unruled leftovers (one typesetting engine fails; readme silent on strikeout)
+1026-1043	yes	open-work	(7)(f) review findings not fixed (ignore file, fairness label, project name hint, stale comment, wiki sentences)
+1045-1051	no	provenance-method-or-measurement-narrative	Read-only database wrapper: heading and background
+1053-1065	yes	operator-decision-pending	(1) three wiki pages contradict the code, with drafted replacement text
+1067-1073	yes	operator-decision-pending	(2) no automated test against a real database server
+1075-1082	yes	operator-decision-pending	(3) quality-check instructions never ask for a read query
+1084-1086	yes	operator-decision-pending	(4) quality score counts safety refusals
+1088-1094	yes	open-work	(5) smaller database points
+1096-1103	no	provenance-method-or-measurement-narrative	Wrong-shape follow-ups: heading and description of the already closed defect
+1104-1118	no	closed-or-historical	Points (1) to (3) closed
+1120-1121	no	closed-or-historical	Statement that these were the last known ways a host reply breaks an adapter
+1123-1131	yes	operator-decision-pending	(4) unused loop in the GitHub name-conflict check
+1133-1142	yes	operator-decision-pending	(5) GitLab commit retried after it may have landed
+1144-1149	yes	operator-decision-pending	(6) default branch not checked
+1151-1155	yes	open-work	(7) text of only spaces accepted
+1157-1170	yes	operator-decision-pending	(8) 'a project may exist' warning covers only one failure type
+1172-1180	yes	operator-decision-pending	(9) website command exits with success on failure
+1182-1194	no	provenance-method-or-measurement-narrative	Website crash residue: heading, what a past session did, review statistics, scoping notes
+1196-1202	yes	operator-decision-pending	1. no error location survives a crash
+1203-1205	yes	open-work	2. resume refuses without saying why
+1207-1212	yes	open-work	3. result file write not atomic or guarded
+1213-1216	yes	operator-decision-pending	4. a forced kill leaves no record
+1217-1220	yes	operator-decision-pending	5. same run name without resume creates a second project
+1221-1223	yes	operator-decision-pending	6. wiki failure table out of date
+1224-1231	yes	open-work	7. one unguarded read of an error's type name
+1232-1237	no	closed-or-historical	8. a test case said to be weak
+1239-1251	no	provenance-method-or-measurement-narrative	Run log residue: heading and history of the closed change, including a correction of the old text
+1253-1258	yes	operator-decision-pending	1. two wiki pages describe a removed log field
+1259-1264	yes	open-work	2. operator cannot get the error text from the log
+1266-1272	no	provenance-method-or-measurement-narrative	Model error text near a token: heading, review provenance and the closed half
+1274-1279	yes	operator-decision-pending	1. discovery logs error text that may hold a token
+1280-1285	yes	open-work	2. discovery reads error type names unguarded
+1287-1304	yes	open-work	Scripted interview stops for four reasons under one name; wider intake error naming
+1306-1316	yes	open-work	Same loss of cause in the data step
+1318-1327	yes	open-work	Same loss of cause when the data report is assembled
+1328-1341	yes	open-work	Empty model reply gives a COMPLETE data report with no queries
+1342-1357	yes	open-work	MPC_LOG_LEVEL setting does nothing
+1358-1368	yes	open-work	CI does not pin a Python version: finding and fix
+1369-1374	no	provenance-method-or-measurement-narrative	CI Python item: warning counts, run times and an already replaced test
+1375-1387	yes	open-work	CI actions built for an old Node.js version
+1388-1413	yes	open-work	Command-line parser prints a mistyped database address or token
+1414-1437	yes	open-work	API key with a carriage return shows in error traces; host address with password is printed and saved
+1438-1443	yes	open-work	Password follow-up (a): connect error does not mention encoding the @ sign
+1444-1447	no	declined-or-ruled-no	Password follow-up (b): a smaller alternative design that was declined
+1448-1449	yes	open-work	Password follow-up (c): password containing a space is not fully masked
+1450-1452	no	closed-or-historical	Password follow-up (d): non-text address said to raise an error
+1453-1459	yes	open-work	Password follow-up (e): two tests fail on SQLAlchemy 2.1
+1460-1479	yes	open-work	Masking function is slow on some text and has no input size limit
+1480-1502	yes	open-work	Declared minimum versions are never tested; langgraph minimum is broken
+1503-1512	no	provenance-method-or-measurement-narrative	Recipe for rebuilding the uncommitted version-matrix harness
+1513-1529	yes	open-work	Tests need Click 8.2 or later and nothing declares it
+1530-1543	yes	open-work	No automatic stop for a failing paid model evaluation run
+1544-1566	yes	open-work	Missing API key looks like model failure (opencode route): evidence
+1567-1573	no	closed-or-historical	Same item: the half already fixed
+1574-1577	yes	open-work	Same item: proposed fix
+1578-1613	no	session-apparatus-process	History-ledger proof scripts: partly inert self-test mutations
+1614-1654	no	session-apparatus-process	Two proof scripts are not protected; a protection list can silently lose an entry
+1655-1681	no	session-apparatus-process	A quoted heading can break one proof script's self-test
+1682-1721	no	session-apparatus-process	History table rows are checked only for shape
+1722-1733	no	session-apparatus-process	Session-notes header size limit: current rule
+1734-1738	no	closed-or-historical	What one past session cut from that header
+1739-1763	no	session-apparatus-process	Header growth: what is left, options not taken, operator call
+1764-1807	no	session-apparatus-process	Size guard cannot model one kind of next session
+1808-1813	no	declined-or-ruled-no	Proof loop: ruling already made and done
+1814-1815	no	session-apparatus-process	Proof loop: optional shared script
+1816-1843	no	session-apparatus-process	Archived session-notes files are too big to read in one pass and not watched
+1844-1863	no	provenance-method-or-measurement-narrative	Read-limit number frozen inside old proof scripts
+1864-1885	no	closed-or-historical	Past rulings about other oversized files
+1886-1898	no	closed-or-historical	False claim copies in frozen files; what ships today
+1899-1911	no	operator-decision-pending	Why the watch list was not fixed here, and options
+1912-1922	no	provenance-method-or-measurement-narrative	Warning that the recommended option is out of date
+1923-1945	yes	open-work	A clean git merge or pull does not publish the wiki
+1946-1974	yes	open-work	Documentation site tools have no upper version limit
+1975-1995	yes	operator-decision-pending	Finished plans still filed as active
+1996-1999	yes	orientation-aid	Enterprise migration: heading and one-line scope
+2000-2013	no	closed-or-historical	Goals 1 and 2 complete, a correction of an earlier entry, plan revision done
+2014-2019	yes	operator-decision-pending	Cloning step unblocked; waits on five operator decisions
+2020-2025	no	closed-or-historical	Readiness audit story and a cleared blocker
+2026-2039	yes	open-work	Five fixes to make on the original before cloning
+2040-2049	no	reference-material	Facts to know at cloning time
+2050-2053	yes	open-work	Runtime readiness phase never started
+2054-2059	no	closed-or-historical	Legal packet core done
+2060-2075	no	closed-or-historical	Import readiness and licence removal phases done
+2076-2091	no	closed-or-historical	Bedrock correctness phase done
+2092-2097	yes	open-work	Runtime phase open; deployment artefact phase out of scope
+2098-2101	yes	open-work	CI and supply-chain hardening for the clone
+2102-2109	no	closed-or-historical	Generated-project CI portability done
+2110-2116	yes	operator-decision-pending	Cloning and independence check phases
+2117-2139	no	closed-or-historical	Stakeholder summary document done
+2140-2164	no	duplicate-of-another-block	Open decisions: none; recap of resolved ones
+2165-2174	no	declined-or-ruled-no	Decisions no longer tracked here
+2175-2190	no	closed-or-historical	Most recently completed work
+2191-2213	yes	open-work	README test counts typed by hand
+2214-2248	yes	open-work	Wiki Contributing page test counts
+2249-2261	no	closed-or-historical	Handoff archive: story of the trim that was done
+2262-2295	no	declined-or-ruled-no	Handoff archive point 1: ruled, leave unwatched
+2296-2304	no	session-apparatus-process	Handoff archive point 2: next trim window
+2305-2311	no	session-apparatus-process	Handoff archive points 3 and 4: header link and a stale tool comment
+2312-2314	no	declined-or-ruled-no	Options not taken
+#
+# Part 2: open points as restated. readiness is the reader's rating, then the later checker's where one looked.
+point	lines	reader_rating	checked_rating	title
+backlog-a-53	92	not-relevant-to-readiness		A list at the top of the session notes could grow without limit
+backlog-a-44	95	optional		The test-harness guide still describes an early unfinished state
+backlog-a-45	95	not-relevant-to-readiness		Old counts in comments of the automation file and a bookkeeping test
+backlog-a-46	95	not-relevant-to-readiness		One backlog item says a folder does not exist, but it does now
+backlog-a-47	97	fix-here-before-cloning	fix-here-before-cloning	A fresh dependency install picks a new major Anthropic library that breaks tests and changes how the key is sent
+backlog-a-48	99 (point 1)	optional		Printing special characters can crash commands on a restricted console
+backlog-a-49	99 (point 2)	leave-to-each-clone		The tests themselves do not specify the text encoding
+backlog-a-50	99 (point 3)	optional		A file saved in an old Windows encoding fails with an error that does not name the file
+backlog-a-51	99 (point 4)	optional		Copy-and-paste examples in the guides read files without naming the encoding
+backlog-a-52	99 (point 5)	not-relevant-to-readiness		Borrowed methodology scripts do not specify text encoding
+backlog-a-10	109, 746	optional		Merely loading the web interview code creates a database file in the current folder
+backlog-a-12	109	optional		The website step's code comment invites an unsafe way of saving its state
+backlog-a-13	110	leave-to-each-clone		Two unused ways of building a state saver are not protected
+backlog-a-14	111	leave-to-each-clone		The interview state safety check does not look inside some object types
+backlog-a-15	112	not-relevant-to-readiness		Bad entries in an old interview database are never cleaned
+backlog-a-16	113	not-relevant-to-readiness		Limits of the saver safety tests
+backlog-a-21	156-159	not-relevant-to-readiness		OpenCode keeps prompt text on disk and installs packages while running
+backlog-a-17	216-217, 242-243	not-relevant-to-readiness	optional	Decide whether the OpenCode route should ever become the default
+backlog-a-19	245-246	not-relevant-to-readiness		Choose whether the OpenCode route should name a default model
+backlog-a-20	246-247	not-relevant-to-readiness		Measure OpenCode with a non-Anthropic model
+backlog-a-22	249-266	optional		The quality gate never runs the quality-check queries or the baseline query
+backlog-a-18	268-291	not-relevant-to-readiness		Re-measure the OpenCode route with the repaired test harness
+backlog-a-23	300-306	optional		The live interview test throws away its retry and exclusion messages
+backlog-a-24	307-312	optional		The measurement report does not show how many interview samples were dropped
+backlog-a-25	318-345	not-relevant-to-readiness		Network glitches are counted against OpenCode but excused for the other providers
+backlog-a-26	356-376	fix-here-before-cloning	fix-here-before-cloning	A run with an unreachable database still reports success
+backlog-a-27	362-365	fix-here-before-cloning	fix-here-before-cloning	The data command exits successfully even when its report says it failed
+backlog-a-28	396-400, 422-424	optional		A request file with a broken character produces a report that cannot be reopened
+backlog-a-29	401-405, 424-425	optional	optional	A custom model client can still produce a report that cannot be reopened
+backlog-a-30	406-408	optional		A broken character in an interview identifier crashes the conversion to a data inventory
+backlog-a-31	409-420	optional		A garbled namespace argument ends in a technical crash
+backlog-a-32	433-445	fix-here-before-cloning	fix-here-before-cloning	A binary value in a database column crashes the data run after all model calls are paid for
+backlog-a-33	459-461	not-relevant-to-readiness		An unreadable database address can put control characters on the screen
+backlog-a-34	462-473	fix-here-before-cloning		The database library's own warnings and logs bypass password masking
+backlog-a-35	474-479	optional		Table and column names are saved exactly as the database reports them
+backlog-a-36	480-481	not-relevant-to-readiness		The output file path is repeated unfiltered
+backlog-a-37	494-495	optional		Add a test that stops raw error text being written into reports again
+backlog-a-38	496-505	optional		The website step copies report text into committed files without its own cleaning
+backlog-a-39	506-508	fix-here-before-cloning	fix-here-before-cloning	Real rows from the database are committed into the generated project
+backlog-a-43	642-654	not-relevant-to-readiness		A limit on deeply nested host replies was chosen without approval
+backlog-a-40	671-675	optional		Values received from the repository host are placed into web addresses without encoding
+backlog-a-41	676-679	optional		One wiki sentence about project identifiers is slightly wrong
+backlog-a-42	680-688	optional		Automated tests cover only one version of the web request library
+backlog-a-05	710-721	fix-here-before-cloning	fix-here-before-cloning	One address setting serves both GitLab and GitHub, so a token can go to the wrong server
+backlog-a-01	723-726	blocker	blocker	Creating a project on GitHub probably fails because the new repository is empty
+backlog-a-03	728-730	fix-here-before-cloning	fix-here-before-cloning	What the stakeholder says about the data never reaches the data step
+backlog-a-04	730-731	fix-here-before-cloning	fix-here-before-cloning	The baseline figure reaches the generated project without its time window, caveats or query
+backlog-a-02	733-737	blocker	fix-here-before-cloning	A finished interview cannot be fed into the rest of the pipeline without writing code
+backlog-a-06	739-741	optional		A failed quality check does not say how many rows failed
+backlog-a-07	743-744	fix-here-before-cloning		The target definition and candidate features appear in no readable document of the generated project
+backlog-a-08	744	leave-to-each-clone		Middle-risk projects get no regulatory mapping document
+backlog-a-09	744-746	leave-to-each-clone		A specific safeguard the stakeholder asked for is reduced to yes/no flags
+backlog-a-11	748-750	optional		Nothing automatically runs the worked example
+backlog-b-18	793-797	leave-to-each-clone		Scope sentence in the European AI law file awaits a compliance owner
+backlog-b-16	802-805, 815-817, 829-830	not-relevant-to-readiness		Calling the document builders directly gives silent defaults or a raw error
+backlog-b-15	803-805, 817-819	optional		Refused website runs are labelled lowest risk whatever the intake said
+backlog-b-01	812-815, 839-840	fix-here-before-cloning	fix-here-before-cloning	Yes/no answers from the model are read loosely
+backlog-b-12	812-813	leave-to-each-clone		Lowest-risk projects get no monitoring plan and are not told
+backlog-b-13	813-814	optional		An unknown regulation name maps to no documents without a warning
+backlog-b-14	821-823	not-relevant-to-readiness		Website step does not re-check the data report
+backlog-b-17	824-827	leave-to-each-clone		Two generated sentences about regulations are unclear
+backlog-b-19	827-829	not-relevant-to-readiness		One kind of change to the regulation-to-document table goes unnoticed by tests
+backlog-b-03	834-837, 851	fix-here-before-cloning	fix-here-before-cloning	Web interview: one failed model call leaves the session broken
+backlog-b-05	834-836, 841-842	optional		Prepared interview script files are not checked when loaded
+backlog-b-04	837, 851	optional		Command-line intake prints a raw crash report when a step fails
+backlog-b-02	839-840, 844-845	optional		Other badly shaped model replies are accepted and converted
+backlog-b-06	842-844	not-relevant-to-readiness		OpenCode output reader loses some lines and can crash
+backlog-b-07	848-849	not-relevant-to-readiness		File-name builder slows sharply when many names collapse to one
+backlog-b-08	849-850	not-relevant-to-readiness		A very deeply nested value is slow to turn into text on Python 3.14
+backlog-b-09	852-854, 856	not-relevant-to-readiness		Minor limits in how interview state is saved
+backlog-b-10	854-856	optional		Two libraries behind the saved-state checks have no minimum version
+backlog-b-11	856-857	optional		A very large whole number in a check result stops the data step
+backlog-b-29	856-858, 889-897, 1039-1043	fix-here-before-cloning		Wiki pages describe the old generated project, and the main readme map misses two files
+backlog-b-20	864-866	leave-to-each-clone		A regulation entry naming an analysis or test file would vanish from the mapping page
+backlog-b-21	874-876	optional		A project name equal to a library it uses hides that library
+backlog-b-22	876-878	optional		A project named like one of its own dependencies cannot be installed
+backlog-b-23	878-879	not-relevant-to-readiness		Two repository names can give the same package name
+backlog-b-24	881-883	fix-here-before-cloning	optional	Generated readme does not list what to install first, and leaves out the commit-check tool
+backlog-b-25	883-884	fix-here-before-cloning	fix-here-before-cloning	Generated GitHub checks run only on a branch called main
+backlog-b-26	884-885	optional		Generated automated checks do not check code formatting
+backlog-b-27	885-886	leave-to-each-clone		Generated project ships no lock file of exact library versions
+backlog-b-28	886-887	leave-to-each-clone		Commit-check version pin can fail against an internal mirror
+backlog-b-30	942-944	optional		An unwritable character in a metric or query name crashes the website step after the project exists
+backlog-b-31	981-994, 1023-1025	leave-to-each-clone		Report text can lose characters or fail to produce a PDF
+backlog-b-32	1028-1031	fix-here-before-cloning	optional	Generated ignore file can hide a query's check folder from version control
+backlog-b-33	1032-1033	optional		A query named fairness is listed as a governance file
+backlog-b-34	1034-1036	optional		Project name can become a reserved Windows name or an over-long folder
+backlog-b-35	1037-1038	not-relevant-to-readiness		Out-of-date comment inside the generated check script
+backlog-b-36	1053-1065	fix-here-before-cloning	fix-here-before-cloning	Wiki security pages say model-written database queries are not filtered
+backlog-b-37	1067-1073	leave-to-each-clone		Read-only protection is never tested against real database servers automatically
+backlog-b-38	1075-1082	fix-here-before-cloning		The model is not told its quality checks must be one read-only query
+backlog-b-39	1084-1086	optional		Quality score counts safety refusals as queries that do not run
+backlog-b-41	1088-1093	optional		Small database connection loose ends
+backlog-b-40	1093-1094	fix-here-before-cloning	fix-here-before-cloning	No limit on rows or running time for model-written queries
+backlog-b-42	1123-1131	not-relevant-to-readiness		Unused loop in the GitHub name-clash check
+backlog-b-43	1133-1142	fix-here-before-cloning	optional	A GitLab commit with an unreadable reply is retried and then reported as failed
+backlog-b-44	1144-1149	optional		The default branch name from the host is not checked
+backlog-b-45	1151-1155	not-relevant-to-readiness		A host value made only of spaces is accepted
+backlog-b-46	1157-1170	optional		After a gateway error or timeout during creation, nothing warns that a project may exist
+backlog-b-47	1172-1180	fix-here-before-cloning	fix-here-before-cloning	The website command reports success to scripts when it failed
+backlog-b-48	1196-1202	fix-here-before-cloning	optional	After a website step crash nothing records where it happened
+backlog-b-49	1203-1205	fix-here-before-cloning	optional	Resume refuses without showing why the run failed
+backlog-b-50	1207-1212	optional		A half-written result file makes resume crash
+backlog-b-51	1213-1216	optional		A forced kill after project creation leaves no record
+backlog-b-52	1217-1220	fix-here-before-cloning	optional	Reusing a run name without resume creates a second project
+backlog-b-53	1221-1223, 1253-1258	fix-here-before-cloning		Wiki operations and security pages describe the old failure table and a removed log field
+backlog-b-54	1224-1231	not-relevant-to-readiness		One place reads an error's type name without a guard
+backlog-b-55	1232-1237	not-relevant-to-readiness		Weak token test case described in the backlog no longer exists
+backlog-b-56	1259-1264	optional		No opt-in way to see error text in the run log
+backlog-b-57	1274-1279	fix-here-before-cloning	optional	Database discovery can write an access token into warnings
+backlog-b-58	1280-1285	not-relevant-to-readiness	optional	Database discovery reads error type names without the guard
+backlog-b-59	1287-1297	optional		A stopped scripted interview does not say which of four reasons applied
+backlog-b-60	1299-1316	fix-here-before-cloning	optional	Model failures are reported only by a broad error type
+backlog-b-61	1318-1326	optional		A failed data report assembly does not say which field was wrong
+backlog-c-33	1328-1340	fix-here-before-cloning	fix-here-before-cloning	Empty list of queries is reported as a complete data report
+backlog-c-34	1342-1355	fix-here-before-cloning	leave-to-each-clone	Log level setting does nothing and routine log events are not shown
+backlog-c-17	1358-1373	fix-here-before-cloning		Python version is not pinned
+backlog-c-18	1375-1386	optional		CI actions target a deprecated Node.js version
+backlog-c-35	1388-1412	fix-here-before-cloning	optional	Mistyped command prints a database password or access token
+backlog-c-36	1414-1430	fix-here-before-cloning	fix-here-before-cloning	API key with a Windows line ending appears in error traces
+backlog-c-37	1431-1436	fix-here-before-cloning	optional	Repository host address containing credentials is printed and saved
+backlog-c-38	1440-1443	optional		Database connect error does not say an @ in a password must be encoded
+backlog-c-39	1448-1450	optional		Password containing a space is not fully masked in free text
+backlog-c-40	1450-1452	not-relevant-to-readiness		Claim that a non-text database address raises an error
+backlog-c-41	1453-1458	fix-here-before-cloning	fix-here-before-cloning	Two tests fail with SQLAlchemy 2.1
+backlog-c-42	1460-1475	optional		Secret masking becomes very slow on some text
+backlog-c-43	1468-1478	optional		Error text processed by the masker has no size limit
+backlog-c-44	1482-1501	fix-here-before-cloning	optional	Declared minimum of the workflow library (langgraph) cannot run the intake command
+backlog-c-45	1501-1503	optional		No automated check installs the declared minimum versions
+backlog-c-46	1513-1528	fix-here-before-cloning	optional	Tests need Click 8.2 but nothing declares it
+backlog-c-47	1530-1542	optional		Paid model evaluation does not stop early when every call fails
+backlog-c-48	1544-1576	not-relevant-to-readiness		Missing key on the opencode route is scored as bad model quality
+backlog-c-54	1578-1612	not-relevant-to-readiness		History proof self-test can miss a partly disabled check
+backlog-c-55	1614-1633	not-relevant-to-readiness		Two history proof scripts can be deleted unnoticed
+backlog-c-56	1635-1653	not-relevant-to-readiness		List of protected proof scripts can lose entries silently
+backlog-c-57	1655-1680	not-relevant-to-readiness		Quoting a record heading can break one proof's self-test
+backlog-c-58	1682-1696, 1716-1720	not-relevant-to-readiness		Later rows of the history table are not checked for correctness
+backlog-c-59	1698-1714	not-relevant-to-readiness		Quoting a table row breaks tests; row numbers in backlog prose are unchecked
+backlog-c-60	1722-1763	not-relevant-to-readiness		Session notes header keeps growing toward its limit
+backlog-c-61	1746-1751	not-relevant-to-readiness		Next history archive will crash a guard because number words stop at seventeen
+backlog-c-62	1764-1806	not-relevant-to-readiness		Size guard misses a case where the next session's first commit fails
+backlog-c-63	1814	not-relevant-to-readiness		Optional single script for running the history proofs
+backlog-c-64	1816-1912	not-relevant-to-readiness		Archived session notes exceed the one-pass read size and no tool warns
+backlog-c-51	1923-1944	optional		Clean merge or pull does not publish wiki changes
+backlog-c-52	1946-1973	optional		Documentation site tools have no upper version limit
+backlog-c-53	1975-1994	optional		Finished plans are filed as active, one still marked draft
+backlog-c-31	2014-2019, 2110-2113	leave-to-each-clone		Five decisions needed when a copy is made, and the plan assumes only one copy
+backlog-c-01	2020-2025, 2037-2038	blocker		Local work is not on GitHub (46 commits unpushed)
+backlog-c-05	2027-2031	fix-here-before-cloning	fix-here-before-cloning	Old no-redistribution licence text remains, and the attribution notice is wrong
+backlog-c-07	2032-2033	optional		One record commit exists only on a local branch
+backlog-c-08	2034	fix-here-before-cloning		Release tag for the current version is missing
+backlog-c-06	2035-2036	fix-here-before-cloning	fix-here-before-cloning	Secrets scan report is out of date and a fresh scan now fails
+backlog-c-09	2037-2038	fix-here-before-cloning	fix-here-before-cloning	Cloning procedure has no check that local and GitHub match
+backlog-c-02	2040-2041; 1578-1912	blocker	fix-here-before-cloning	Session-history machinery is wired into the product tests and CI, so adapting a copy turns them red
+backlog-c-10	2041-2043	fix-here-before-cloning	fix-here-before-cloning	Planned mirror push would carry references hosts reject and a bundled third-party script
+backlog-c-12	2043-2044	fix-here-before-cloning	fix-here-before-cloning	A copy's first push can run the public website deploy
+backlog-c-11	2044-2046	fix-here-before-cloning	fix-here-before-cloning	Wiki publisher defaults to the owner's personal wiki
+backlog-c-13	2046-2049	optional		Cloning plan quotes old counts and a wrong file pointer
+backlog-c-14	2049-2050	fix-here-before-cloning	fix-here-before-cloning	Owner's personal names remain in shipped files; independence check cannot pass
+backlog-c-03	2050-2051	blocker	fix-here-before-cloning	Pipeline script sends a non-Bedrock model name to Amazon Bedrock
+backlog-c-04	2050-2051	fix-here-before-cloning	fix-here-before-cloning	Website command ignores the configured repository host address
+backlog-c-19	2050-2051	fix-here-before-cloning	fix-here-before-cloning	Intake web page loads a script from a public internet site
+backlog-c-20	2050-2051	leave-to-each-clone		Intake web interface has no sign-in
+backlog-c-21	2050-2051	fix-here-before-cloning	leave-to-each-clone	Saved interviews and checkpoints are readable by other users of the machine
+backlog-c-22	2050-2052	fix-here-before-cloning		Proxy and company certificate settings are not documented for operators
+backlog-c-23	2050-2052 (listed in plan section 2.9, not in the backlog sentence)	optional		Bedrock quality tests are skipped silently under role-based sign-in
+backlog-c-28	2054-2059	leave-to-each-clone		Contributor sign-off rules not written
+backlog-c-27	2089-2097	leave-to-each-clone		No deployment package, and the cloud trust policy has a placeholder
+backlog-c-26	2092-2094, 2165-2171	leave-to-each-clone		Internal package index is not configured or documented for the tool itself
+backlog-c-15	2098-2101 (plan CI hardening phase)	fix-here-before-cloning	fix-here-before-cloning	Ordinary test run makes paid model calls when credentials are present
+backlog-c-16	2098-2101 (plan CI hardening phase)	fix-here-before-cloning	optional	CI installs are not locked and the coverage upload step does nothing
+backlog-c-24	2098-2101	leave-to-each-clone		Add security scanning, dependency audit, licence check, parts list and branch protection
+backlog-c-25	2098-2101	leave-to-each-clone		No GitLab build definition if a copy is hosted on GitLab
+backlog-c-32	2114-2116	leave-to-each-clone		Verify each copy is independent of the original
+backlog-c-30	2145-2147, 2154-2157	leave-to-each-clone		Bedrock quota unverified and allowed-region list is a placeholder
+backlog-c-29	2150-2152	leave-to-each-clone		No way to supply a custom network client to Bedrock from settings
+backlog-c-49	2191-2212	fix-here-before-cloning	fix-here-before-cloning	README test counts are badly wrong
+backlog-c-50	2214-2247	optional		Wiki contributor page test counts are badly wrong
+backlog-c-65	2296-2304	not-relevant-to-readiness		Handoff log has outgrown its next trim window
+backlog-c-66	2305-2307	not-relevant-to-readiness		Handoff log header has a dead link and a missing line
+backlog-c-67	2308-2310	not-relevant-to-readiness		Report a stale comment in a synced tool to its owner
