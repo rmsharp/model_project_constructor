@@ -81,6 +81,13 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 328 Did
+**Deliverable:** Archive the handoff log `HANDOFFS.md` with its trimmer, before it passes 262,144 B, where a default read returns nothing (clone-readiness audit, step 2). The trimmer refuses without `--force` (`SRF_RED`); the operator chose the item at a picker that said so. (IN PROGRESS)
+**Started:** 2026-12-04
+**Status:** Session claimed. Work beginning. **Operator rulings this session:** push `96bb656` to GitHub (the security fix, without the three audit commits); archive the handoff log.
+**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (read at the claim).
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 327 Did
 **Deliverable:** **An audit of what must happen, and in what order, before this repository is cloned and adapted — COMPLETE: `audits/2026-12-04-clone-readiness-audit.md`.** Verdict: not ready. Five blockers, 56 further findings worth fixing first, a 28-step order of work (about 36 to 40 sessions; about 16 for a copy without the five blockers), 25 questions only the operator can answer, and which parts of `BACKLOG.md` belong in a backlog (about 89,000 bytes) and which do not (about 169,000). Nothing was fixed and `BACKLOG.md` was not changed.
 **Started:** 2026-12-04 · **Completed:** 2026-12-04

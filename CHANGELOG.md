@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-04 · [ad hoc] S328 — claim: archive the handoff log `HANDOFFS.md` (in progress)
+- **Change:** `SESSION_NOTES.md` (the Session 328 claim stub), `HANDOFFS.md` (the S328 receipt, `status: pending`) and this entry.
+- **Non-commit actions:** none yet. At a picker the operator approved pushing `96bb656` (the last commit before the audit) to GitHub; the push follows this commit and is recorded when done.
+- **Commit/PR:** this commit
+- **Session:** S328 · **Verified:** both ledger guards run before this commit.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S327 — close out: the readiness audit, learnings #457 to #462
 - **Change:** `SESSION_NOTES.md` (the claim stub replaced by the Session 327 record: the answer in short, method, Session 326's handoff scored 8/10, this session's self-assessment 6/10, what's next, key files, gotchas), `HANDOFFS.md` (the S327 receipt, `status: complete`), `PROJECT_LEARNINGS.md` (#457 to #462), `CLAUDE.md` (the learnings count line) and this entry. `BACKLOG.md` unchanged: no item was completed, and it has no room for new ones.
 - **Non-commit actions:** the trimmer's `--check` and dry run on `HANDOFFS.md` (both read-only: the trigger fires, and the dry run refuses with `SRF_RED` 1.2644); a rehearsal of the Session 328 claim in a throwaway clone (red at first on the filed read-budget knife-edge; three blank lines were removed from the new record, a layout nudge, and it passed); one local assistant-memory note on the readiness goal. Nothing pushed or published.

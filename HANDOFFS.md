@@ -178,6 +178,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S328
+date: 2026-12-04
+status: pending
+active_task: Archive HANDOFFS.md with its trimmer before it passes 262,144 B (clone-readiness audit, step 2). Claimed; work beginning.
+```
+
+```handoff
 session: S327
 date: 2026-12-04
 status: complete
