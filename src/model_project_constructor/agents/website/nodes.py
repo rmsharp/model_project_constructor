@@ -28,6 +28,7 @@ from collections.abc import Callable
 from typing import Any
 
 from model_project_constructor.agents.website.governance_templates import (
+    DEFAULT_BRANCH,
     CIHostConfig,
     build_analysis_files,
     build_governance_files,
@@ -149,6 +150,7 @@ def make_nodes(
             project_slug=state["project_slug"],
             ci_platform=state.get("ci_platform", "gitlab"),
             ci_host_config=CIHostConfig(**ci_host_config_raw),
+            default_branch=state.get("default_branch") or DEFAULT_BRANCH,
         )
         pending = dict(state.get("files_pending", {}))
         pending.update(files)

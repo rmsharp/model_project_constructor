@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — the generated GitHub workflow runs on the host's default branch (audit R3)
+- **Change:** `governance_templates.py`: `render_github_actions_ci` and `build_governance_files` take `default_branch` (default `DEFAULT_BRANCH`, `main`) and write it as the `push` and `pull_request` filter, as a JSON-quoted YAML scalar because the name is the host's own text; an empty name means `main`; the GitLab file is unchanged. `nodes.py`: `scaffold_governance` passes the branch `create_project` returned. New `tests/agents/website/test_github_ci_branch.py` (31 tests: the filter, 19 hostile or YAML-significant names, the GitLab file, and the whole graph against a host whose default branch is `trunk`).
+- **Non-commit actions:** three mutants run and caught, then the sources restored from copies: a hard-coded `"main"` (28 of 31 tests failed), the name spliced in raw (17 failed), and the node not passing the branch (2 failed).
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** `tests/agents/website` and `tests/scripts` in full (4,551 passed, 5 skipped for Quarto's engine), `ruff check src/ tests/ packages/ scripts/` and `mypy` clean. Not verified against GitHub itself: that the quoted filter is accepted by Actions (the quoting is plain YAML and parses back to the name; the scouting run checks the documentation).
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — a `--live` GitHub run must name its owner: no made-up default (audit R2, first half)
 - **Change:** `scripts/run_pipeline.py`: `require_namespace_for_live_run` (new) refuses a `--live` GitHub run with `MPC_NAMESPACE` unset or blank, as a usage error (exit 2) before anything is built or a model is called; the dry run keeps its preview name, now the constant `GITHUB_PREVIEW_NAMESPACE`; GitLab is unchanged. `tests/scripts/test_run_pipeline_host.py` (two live-GitHub tests now name an owner; four new tests), `tests/scripts/test_run_pipeline_website_crash_resume.py` and `tests/agents/website/test_host_failure_end_to_end.py` (their live GitHub subprocess runs name one).
 - **Non-commit actions:** the four refusal tests were run with the call disabled and all four failed, then the file was restored from a copy. The first version of this commit ran only the three script test files and missed `test_host_failure_end_to_end.py`; running the whole `tests/agents/website` and `tests/scripts` directories found it, and the commit was amended (local, unpushed) so every commit stays green. Not done here and still open under step 4: the adapter's personal-account route, the first commit, the CI branch and the token documentation.

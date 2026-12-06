@@ -899,8 +899,37 @@ def render_gitlab_ci(*, ci_host_config: CIHostConfig | None = None) -> str:
     )
 
 
-def render_github_actions_ci(*, ci_host_config: CIHostConfig | None = None) -> str:
+DEFAULT_BRANCH = "main"
+"""The branch a generated project's CI is written for when the host has not said which it is."""
+
+
+def _branch_filter(branch: str) -> str:
+    """``branch`` as the one entry of a workflow's ``branches:`` list.
+
+    The name is the host's: it comes from the creation reply, and an organisation or a person can
+    set the default branch name of new repositories, so it is not always ``main``. A JSON string
+    is a YAML double-quoted scalar, so it is quoted whatever it holds: ``json.dumps`` escapes the
+    quote, the backslash and every control character, and writes anything outside ASCII as
+    ``\\uXXXX``, which YAML reads back. A name written bare could end the list, start a comment
+    or add a key to a file the project then runs. Quoting also keeps a branch named ``true`` or
+    ``123`` a string. An empty name is the default branch's name: a filter that matches nothing
+    would leave the project with CI that never runs.
+    """
+    return json.dumps(branch or DEFAULT_BRANCH)
+
+
+def render_github_actions_ci(
+    *,
+    ci_host_config: CIHostConfig | None = None,
+    default_branch: str = DEFAULT_BRANCH,
+) -> str:
+    """The GitHub Actions workflow, run on pushes to and pull requests against ``default_branch``.
+
+    Until the readiness audit's finding R3 the branch was written as ``main``, so a repository whose
+    default branch had another name got a workflow that never ran, and said nothing about it.
+    """
     cfg = ci_host_config or CIHostConfig()
+    branch = _branch_filter(default_branch)
     checkout = f"{cfg.action_prefix}/checkout@v4"
     setup_python = f"{cfg.action_prefix}/setup-python@v5"
     pip_install = "pip install uv"
@@ -921,9 +950,9 @@ def render_github_actions_ci(*, ci_host_config: CIHostConfig | None = None) -> s
         "\n"
         "on:\n"
         "  push:\n"
-        "    branches: [main]\n"
+        f"    branches: [{branch}]\n"
         "  pull_request:\n"
-        "    branches: [main]\n"
+        f"    branches: [{branch}]\n"
         f"{env_block}"
         "\n"
         "jobs:\n"
@@ -1073,6 +1102,7 @@ def build_governance_files(
     project_slug: str,
     ci_platform: CIPlatform = "gitlab",
     ci_host_config: CIHostConfig | None = None,
+    default_branch: str = DEFAULT_BRANCH,
 ) -> dict[str, str]:
     """Return every governance file this project emits.
 
@@ -1085,6 +1115,9 @@ def build_governance_files(
     ``ci_host_config`` (Phase C3b) overrides the enterprise-host values baked
     into the emitted CI/pre-commit files; ``None`` (the default) keeps
     today's public values.
+
+    ``default_branch`` is the branch the host created the project with; the GitHub workflow runs
+    on it (the GitLab file has no branch filter and does not read it).
     """
 
     governance = intake.get("governance") or {}
@@ -1107,7 +1140,7 @@ def build_governance_files(
         files[".gitlab-ci.yml"] = render_gitlab_ci(ci_host_config=ci_host_config)
     else:
         files[".github/workflows/ci.yml"] = render_github_actions_ci(
-            ci_host_config=ci_host_config
+            ci_host_config=ci_host_config, default_branch=default_branch
         )
     files[".pre-commit-config.yaml"] = render_pre_commit_config(
         ci_host_config=ci_host_config
@@ -1260,6 +1293,7 @@ def is_governance_artifact(path: str) -> bool:
 
 
 __all__ = [
+    "DEFAULT_BRANCH",
     "CIHostConfig",
     "CIPlatform",
     "build_governance_files",
