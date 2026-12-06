@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — the script-level R2 test proves the owner rule and not just "something failed"; DEL joins the branch names; the stand-in says which git calls it models (review of audit R2/R3, tests)
+- **Change:** `test_github_owner.py`: `test_the_pipeline_script_creates_nothing_for_someone_elses_name` now asserts the owner rule's own two sentences and that the host was asked exactly `GET /orgs/someone-else` and `GET /user` (it used to pass for any failure of the creation). `test_github_ci_branch.py`: U+007F is in the hostile names, the one ASCII boundary the escape routine decides (a mutant that wrote a raw DEL survived). `github_host.py` and `test_github_first_commit.py`: the docstring and the test name said "every git database call" answers 409 on an empty repository; they model the calls the adapter makes, and the docstring now says what the others answer (a ref update `422`, the rest `404`).
+- **Non-commit actions:** the review (`wf_a56c812b-82c`) mutated the code in scratch copies for five or more test claims and reported these as the survivors; the other mutants (drop `auto_init`, restore the `/users` lookup, drop the default-branch threading, drop the script's refusal, `casefold` to `==`) were all caught.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** the three test files pass (78) and `ruff check tests/` is clean; the stand-in's answers quoted in the docstring were run, not recalled.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — `BACKLOG.md` no longer says the GitHub path probably fails or that its workflow hard-codes `main` (review of audit B3/R3)
 - **Change:** `BACKLOG.md`: item (4) of the Session 286 block now says the empty-repository failure is fixed (`auto_init`) and that a real GitHub run (audit R7) is what is unproven; the sentence in item (5) that the GitHub workflow hard-codes `branches: [main]` is removed (fixed by R3); the plain-language index line for that session says "failed ... (fixed)". The file is 318 B smaller, so it gained room for the next claim.
 - **Non-commit actions:** found by the review `wf_a56c812b-82c` (regressions lens and the branch-filter lens, independently). The CHANGELOG header's rule is that finished work leaves `BACKLOG.md`; these two statements were the only places the old behaviour was still described (`grep` for the old wording over `BACKLOG.md`, `ROADMAP.md`, `README.md` and `OPERATIONS.md`).

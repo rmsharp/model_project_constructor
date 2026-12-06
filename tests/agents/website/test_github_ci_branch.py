@@ -76,6 +76,7 @@ def test_the_workflow_runs_on_the_branch_it_is_given(branch: str) -> None:
         "é-ü",
         "tab\there",
         "\x1b]0;title\x07",
+        "del\x7fchar",
         "\U0001f600-branch",
         "line\x85break",
         "sep\u2028arator",

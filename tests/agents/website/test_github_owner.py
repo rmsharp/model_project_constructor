@@ -227,7 +227,15 @@ def test_the_pipeline_script_creates_nothing_for_someone_elses_name(tmp_path: Pa
 
     shown = done.stdout + done.stderr
     assert done.returncode == 1, shown
-    assert "someone-else" in shown and "Traceback" not in shown
+    assert "Traceback" not in shown
+    # The refusal is the owner rule's, not some other reason the creation might fail.
+    assert "'someone-else' is not an organization this token can see" in shown, shown
+    assert "not the account the token belongs to ('octocat')" in shown, shown
+    # The host was asked who owns the name and whose token it is, and nothing was created.
+    assert [(seen.method, seen.path) for seen in host.requests] == [
+        ("GET", "/orgs/someone-else"),
+        ("GET", "/user"),
+    ]
     assert host.repos == {}
 
 

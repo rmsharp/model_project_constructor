@@ -73,7 +73,7 @@ GIT_CALLS = [
 
 
 @pytest.mark.parametrize(("method", "path", "body"), GIT_CALLS)
-def test_the_host_answers_409_to_every_git_call_on_a_repository_with_no_commit(
+def test_the_host_answers_409_to_each_git_call_the_adapter_makes_on_a_repository_with_no_commit(
     method: str, path: str, body: object
 ) -> None:
     host = FakeGitHub()

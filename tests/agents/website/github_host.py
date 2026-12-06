@@ -14,12 +14,14 @@ branches. It models these rules, each from GitHub's own documentation unless not
   one for the AUTHENTICATED user and nobody else (there is no endpoint for another person's
   account), and a new repository has no commit, and so no branch, unless the request says
   ``auto_init`` (default false), which makes an initial commit with a README on the default branch.
-* A repository with no branch is empty, and every git database call on it answers
-  ``409 Conflict`` (https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-your-git-database:
+* A repository with no branch is empty, and the git database calls the adapter makes on it
+  (read a ref, read a commit, create a blob, a tree, a commit) answer ``409 Conflict`` (https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-your-git-database:
   "The REST API will return a 409 Conflict if the Git repository is empty or unavailable").
   The body ``{"message": "Git Repository is empty."}`` is as third parties report it, not as the
   documentation words it, and which of the calls refuse is the guide's word for all of them; the
-  reference pages list 409 for each.
+  reference pages list 409 for each. Calls the adapter does not make (creating a ref, listing
+  matching refs, reading a tree or a blob) are not modelled: here a ref update on an empty
+  repository is answered ``422 Reference does not exist``, and the others ``404``.
 * A tree with a ``base_tree`` is that tree with the entries on top, a path named again is replaced;
   a branch moves forward only to a commit that descends from its tip (``force`` is not used).
 * Names of accounts and repositories are not case sensitive.
