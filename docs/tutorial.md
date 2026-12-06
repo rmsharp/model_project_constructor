@@ -378,6 +378,7 @@ GITLAB_TOKEN=glpat-xxxxxxxxxxxxxxxxxxxx
 # Or for GitHub (a live run also needs MPC_NAMESPACE, see 5c):
 # MPC_HOST=github
 # GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+# MPC_NAMESPACE=your-github-org-or-username
 
 # For real LLM-backed agents (not needed for fixture-based runs):
 # ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -411,9 +412,10 @@ uv run python scripts/run_pipeline.py --live --host gitlab
 
 This will create a real GitLab project at `https://gitlab.com/<namespace>/subrogation_pilot` (or a suffixed name if the project already exists) containing the full model website scaffold.
 
-For GitHub:
+For GitHub (`MPC_NAMESPACE` is required for a live run, see 5c):
 
 ```bash
+export MPC_NAMESPACE="your-github-org-or-username"
 uv run python scripts/run_pipeline.py --live --host github
 ```
 
