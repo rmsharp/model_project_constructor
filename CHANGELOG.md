@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — the two older GitHub stand-ins no longer answer the retired `GET /users/g` lookup (review of audit R2)
+- **Change:** `success_hosts.py` and `test_host_failure_text.py`: the personal-account routers lose `("GET", "/users/g")`, which the adapter no longer requests. I had kept them in the prep commit `48445f2`; the review found that kept, they let a regression to the old lookup pass in the five host suites that use these stand-ins, where removed it is an unexpected request and a failure.
+- **Non-commit actions:** none.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** `tests/agents/website` and `tests/scripts` in full with the routes gone (4,628 passed, 5 skipped for Quarto's engine) and `ruff check tests/` clean.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — the script-level R2 test proves the owner rule and not just "something failed"; DEL joins the branch names; the stand-in says which git calls it models (review of audit R2/R3, tests)
 - **Change:** `test_github_owner.py`: `test_the_pipeline_script_creates_nothing_for_someone_elses_name` now asserts the owner rule's own two sentences and that the host was asked exactly `GET /orgs/someone-else` and `GET /user` (it used to pass for any failure of the creation). `test_github_ci_branch.py`: U+007F is in the hostile names, the one ASCII boundary the escape routine decides (a mutant that wrote a raw DEL survived). `github_host.py` and `test_github_first_commit.py`: the docstring and the test name said "every git database call" answers 409 on an empty repository; they model the calls the adapter makes, and the docstring now says what the others answer (a ref update `422`, the rest `404`).
 - **Non-commit actions:** the review (`wf_a56c812b-82c`) mutated the code in scratch copies for five or more test claims and reported these as the survivors; the other mutants (drop `auto_init`, restore the `/users` lookup, drop the default-branch threading, drop the script's refusal, `casefold` to `==`) were all caught.

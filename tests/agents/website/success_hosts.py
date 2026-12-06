@@ -124,7 +124,6 @@ def _github_router(
 ) -> Router:
     owner: dict[tuple[str, str], Reply] = {
         ("GET", "/orgs/g"): (404, {}) if personal else (200, {}),
-        ("GET", "/users/g"): (200, {}),
         # Who the token belongs to: the adapter reads it to be sure a personal account is its own.
         ("GET", "/user"): (200, {"login": "g"}),
         ("POST", "/orgs/g/repos"): (201, project),
