@@ -331,9 +331,7 @@ def build_model_registry_entry(
         "cycle_time": governance.get("cycle_time", "tactical"),
         "regulatory_frameworks": list(governance.get("regulatory_frameworks") or []),
         "affects_consumers": bool(governance.get("affects_consumers", False)),
-        "uses_protected_attributes": bool(
-            governance.get("uses_protected_attributes", False)
-        ),
+        "uses_protected_attributes": bool(governance.get("uses_protected_attributes", False)),
     }
 
 
@@ -398,7 +396,7 @@ def render_model_card(
     return (
         f"# Model Card — {project_name}\n"
         "\n"
-        "> Per Mitchell et al. 2019, \"Model Cards for Model Reporting.\"\n"
+        '> Per Mitchell et al. 2019, "Model Cards for Model Reporting."\n'
         "> This template is seeded from the intake report; the Data Science\n"
         "> team is expected to expand each section before submitting for review.\n"
         "\n"
@@ -707,9 +705,7 @@ def render_audit_log_readme() -> str:
     )
 
 
-def render_eu_ai_act_compliance(
-    *, intake: dict[str, Any], emitted_paths: Collection[str]
-) -> str:
+def render_eu_ai_act_compliance(*, intake: dict[str, Any], emitted_paths: Collection[str]) -> str:
     """Render the EU AI Act file, citing only the files in ``emitted_paths``.
 
     The plans, the deployment gates, the audit log and the datasheets are written at some risk
@@ -819,7 +815,7 @@ def render_datasheet(*, query: dict[str, Any], stem: str | None = None) -> str:
     return (
         f"# Datasheet — `{name}`\n"
         "\n"
-        "> Per Gebru et al. 2021, \"Datasheets for Datasets.\"\n"
+        '> Per Gebru et al. 2021, "Datasheets for Datasets."\n'
         f"> Source SQL: `queries/primary/{stem}.sql`\n"
         "\n"
         "## Motivation\n\n"
@@ -903,19 +899,60 @@ DEFAULT_BRANCH = "main"
 """The branch a generated project's CI is written for when the host has not said which it is."""
 
 
+def _yaml_double_quoted(text: str) -> str:
+    """``text`` as a YAML double-quoted scalar, written in ASCII, that any parser reads back as
+    exactly ``text``.
+
+    Printable ASCII stands as it is (the quote and the backslash escaped); everything else is an
+    escape: ``\\xNN``, ``\\uNNNN`` or ``\\UNNNNNNNN``. That covers the characters a YAML 1.1
+    parser such as libyaml reads as something other than themselves (a line break at U+0085,
+    U+2028 or U+2029, the byte order mark at U+FEFF) without listing them, and a name outside the
+    BMP (an emoji is a legal branch name). ``json.dumps`` is not used for this: it writes such a
+    character as a surrogate PAIR, which YAML refuses. A lone surrogate is not a character YAML can
+    hold, in an escape or out of one, so it is written as U+FFFD, the replacement character.
+    """
+    out = ['"']
+    for char in text:
+        code = ord(char)
+        if char in '"\\':
+            out.append("\\" + char)
+        elif 0x20 <= code <= 0x7E:
+            out.append(char)
+        elif 0xD800 <= code <= 0xDFFF:
+            out.append("\\ufffd")
+        elif code <= 0xFF:
+            out.append(f"\\x{code:02x}")
+        elif code <= 0xFFFF:
+            out.append(f"\\u{code:04x}")
+        else:
+            out.append(f"\\U{code:08x}")
+    out.append('"')
+    return "".join(out)
+
+
 def _branch_filter(branch: str) -> str:
     """``branch`` as the one entry of a workflow's ``branches:`` list.
 
     The name is the host's: it comes from the creation reply, and an organisation or a person can
-    set the default branch name of new repositories, so it is not always ``main``. A JSON string
-    is a YAML double-quoted scalar, so it is quoted whatever it holds: ``json.dumps`` escapes the
-    quote, the backslash and every control character, and writes anything outside ASCII as
-    ``\\uXXXX``, which YAML reads back. A name written bare could end the list, start a comment
-    or add a key to a file the project then runs. Quoting also keeps a branch named ``true`` or
-    ``123`` a string. An empty name is the default branch's name: a filter that matches nothing
-    would leave the project with CI that never runs.
+    set the default branch name of new repositories, so it is not always ``main``. It is written
+    twice over for two readers:
+
+    * as a branch PATTERN. ``+`` (one or more of the character before it) and a leading ``!``
+      (negation) are special in a filter, and both may stand in a Git branch name, so each is
+      escaped with a backslash; ``*``, ``?``, ``[`` and ``\\`` are special too but Git does not
+      allow them in a name. Unescaped, ``release+1`` would match ``releaseee1`` and never itself:
+      CI that does not run, and says nothing about it.
+    * as a YAML SCALAR (:func:`_yaml_double_quoted`), quoted whatever it holds, so that no name can
+      end the list, start a comment or add a key to a file the project then runs, and a branch
+      named ``true`` or ``123`` stays a string.
+
+    An empty name is the default branch's name: a filter that matches nothing would leave the
+    project with CI that never runs.
     """
-    return json.dumps(branch or DEFAULT_BRANCH)
+    pattern = (branch or DEFAULT_BRANCH).replace("+", "\\+")
+    if pattern.startswith("!"):
+        pattern = "\\" + pattern
+    return _yaml_double_quoted(pattern)
 
 
 def render_github_actions_ci(
@@ -1011,7 +1048,7 @@ def render_pre_commit_config(*, ci_host_config: CIHostConfig | None = None) -> s
 def render_fairness_audit_qmd(*, project_slug: str) -> str:
     return (
         "---\n"
-        "title: \"Fairness Audit\"\n"
+        'title: "Fairness Audit"\n'
         "format: html\n"
         "---\n"
         "\n"
@@ -1142,9 +1179,7 @@ def build_governance_files(
         files[".github/workflows/ci.yml"] = render_github_actions_ci(
             ci_host_config=ci_host_config, default_branch=default_branch
         )
-    files[".pre-commit-config.yaml"] = render_pre_commit_config(
-        ci_host_config=ci_host_config
-    )
+    files[".pre-commit-config.yaml"] = render_pre_commit_config(ci_host_config=ci_host_config)
 
     # One datasheet per primary query, per Gebru 2021. The file is named by the same stem the
     # query's SQL file has, so the generated governance check finds one for the other.
@@ -1157,18 +1192,12 @@ def build_governance_files(
         files["governance/three_pillar_validation.md"] = render_three_pillar_validation(
             intake=intake
         )
-        files["governance/ongoing_monitoring.md"] = render_ongoing_monitoring(
-            intake=intake
-        )
-        files["governance/deployment_gates.md"] = render_deployment_gates(
-            intake=intake
-        )
+        files["governance/ongoing_monitoring.md"] = render_ongoing_monitoring(intake=intake)
+        files["governance/deployment_gates.md"] = render_deployment_gates(intake=intake)
 
     # --- Tier 2+ (tier 2, 1) ---
     if _tier_at_least(risk_tier, "tier_2_high"):
-        files["governance/impact_assessment.md"] = render_impact_assessment(
-            intake=intake
-        )
+        files["governance/impact_assessment.md"] = render_impact_assessment(intake=intake)
         # The mapping names the files that exist, so it is rendered last, from
         # the whole set (below). Its slot is taken here so the order of the
         # files, and its own path in that set, do not change.

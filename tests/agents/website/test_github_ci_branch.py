@@ -67,7 +67,6 @@ def test_the_workflow_runs_on_the_branch_it_is_given(branch: str) -> None:
         "{a: b}",
         "*",
         "&anchor",
-        "!tag",
         'say "hi"',
         "back\\slash",
         "true",
@@ -77,12 +76,16 @@ def test_the_workflow_runs_on_the_branch_it_is_given(branch: str) -> None:
         "é-ü",
         "tab\there",
         "\x1b]0;title\x07",
-        "\ud800",
+        "\U0001f600-branch",
+        "line\x85break",
+        "sep\u2028arator",
+        "\ufeffbom",
     ],
 )
 def test_a_branch_name_cannot_climb_out_of_its_scalar(branch: str) -> None:
     """Whatever the name holds, the file is the same workflow, with that name and no other text as
-    the filter (``\\ud800`` is a lone surrogate, which a JSON string writes as an escape)."""
+    the filter, and the file is ASCII whatever the name is made of (a name outside the BMP written
+    as ``json.dumps`` writes it is a surrogate pair, which YAML refuses)."""
     text = render_github_actions_ci(default_branch=branch)
     assert text.isascii()
     triggers = _triggers(text)
@@ -91,6 +94,33 @@ def test_a_branch_name_cannot_climb_out_of_its_scalar(branch: str) -> None:
         "pull_request": {"branches": [branch]},
     }
     assert yaml.safe_load(text)["jobs"]["lint"]["runs-on"] == "ubuntu-latest"
+
+
+@pytest.mark.parametrize(
+    ("branch", "pattern"),
+    [
+        # ``+`` repeats the character before it in a branch filter and a leading ``!`` negates the
+        # pattern; both may stand in a Git branch name, so each is escaped. Left bare, ``release+1``
+        # matches ``releaseee1`` and never itself: CI that does not run and says nothing.
+        ("release+1", "release\\+1"),
+        ("a+b+c", "a\\+b\\+c"),
+        ("c++", "c\\+\\+"),
+        ("!tag", "\\!tag"),
+        ("a!b", "a!b"),
+        # A lone surrogate is not a character YAML can hold; a replacement character stands for it.
+        ("\ud800", "\ufffd"),
+        ("x\udc00y", "x\ufffdy"),
+    ],
+)
+def test_what_a_branch_filter_reads_as_special_is_escaped_so_it_matches_the_name_only(
+    branch: str, pattern: str
+) -> None:
+    text = render_github_actions_ci(default_branch=branch)
+    assert text.isascii()
+    assert _triggers(text) == {
+        "push": {"branches": [pattern]},
+        "pull_request": {"branches": [pattern]},
+    }
 
 
 def test_an_empty_branch_is_the_default_branch_and_not_a_filter_that_matches_nothing() -> None:
