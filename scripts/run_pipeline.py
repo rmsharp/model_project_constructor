@@ -22,7 +22,8 @@ Options:
                        (default: .orchestrator/checkpoints)
     --live             Use a real repo host instead of FakeRepoClient.
                        Requires GITLAB_TOKEN or GITHUB_TOKEN in the
-                       environment (see .env.example).
+                       environment (see .env.example), and for github
+                       MPC_NAMESPACE: an organization, or your own username.
     --llm {none,data,both}
                        Which stages use real Anthropic LLM calls.
                        "none" (default): fixture data for intake AND data
@@ -578,7 +579,10 @@ def main() -> None:
     parser.add_argument(
         "--live",
         action="store_true",
-        help="Use a real repo host (requires host token in env)",
+        help=(
+            "Use a real repo host (requires host token in env, and for github "
+            "MPC_NAMESPACE: an organization, or your own username)"
+        ),
     )
     parser.add_argument(
         "--llm",

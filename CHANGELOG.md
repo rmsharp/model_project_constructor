@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — `scripts/run_pipeline.py --live` says that a GitHub run needs `MPC_NAMESPACE` (review of audit R2)
+- **Change:** `scripts/run_pipeline.py`: the module's usage text and the `--live` help now say a live GitHub run needs `MPC_NAMESPACE` (an organization, or your own username). Until now only the refusal itself and `docs/tutorial.md` §5c said it.
+- **Non-commit actions:** none. The review also noted that the check runs before `--resume` is resolved, so resuming an already complete live GitHub run without the variable is refused too; left as it is (a resume of an incomplete run does create through the namespace) and stated in `TROUBLESHOOTING.md`.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** `tests/scripts` (208 passed), `ruff check scripts/` and `mypy` clean; `--help` printed.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — the two older GitHub stand-ins no longer answer the retired `GET /users/g` lookup (review of audit R2)
 - **Change:** `success_hosts.py` and `test_host_failure_text.py`: the personal-account routers lose `("GET", "/users/g")`, which the adapter no longer requests. I had kept them in the prep commit `48445f2`; the review found that kept, they let a regression to the old lookup pass in the five host suites that use these stand-ins, where removed it is an unexpected request and a failure.
 - **Non-commit actions:** none.
