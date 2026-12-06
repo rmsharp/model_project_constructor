@@ -375,7 +375,7 @@ Edit `.env`:
 MPC_HOST=gitlab
 GITLAB_TOKEN=glpat-xxxxxxxxxxxxxxxxxxxx
 
-# Or for GitHub:
+# Or for GitHub (a live run also needs MPC_NAMESPACE, see 5c):
 # MPC_HOST=github
 # GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
@@ -433,11 +433,21 @@ GitLab nested group path:
 export MPC_NAMESPACE="data-science/model-drafts"
 ```
 
-GitHub org or personal account:
+GitHub organization:
 
 ```bash
 export MPC_NAMESPACE="my-github-org"
 ```
+
+GitHub personal account (your own username, the one the token belongs to):
+
+```bash
+export MPC_NAMESPACE="your-github-username"
+```
+
+**On GitHub `MPC_NAMESPACE` is required for a live run**; there is no default, and the script stops with a usage error before building anything if it is unset. GitHub creates a repository only in an organization or in the token owner's own account, so a name that is neither (another person, a typo) is refused with a message naming the account the token belongs to, and nothing is created.
+
+The token matters too. The generated project includes `.github/workflows/ci.yml`, so a classic personal access token needs both the `repo` and `workflow` scopes (and must be authorized for SAML single sign-on if the organization uses it), and a fine-grained one needs Contents, Workflows and Administration, each read and write, on the organization or account that will own the project (the organization may have to approve it first). A workflow's built-in `GITHUB_TOKEN` cannot be used. For GitHub Enterprise Server set `MPC_HOST_URL=https://HOSTNAME/api/v3`. The details are in `OPERATIONS.md` and `.env.example`.
 
 If you accidentally paste the URL form, the script fails fast before any agent runs:
 
