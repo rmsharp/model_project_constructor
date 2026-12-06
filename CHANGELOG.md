@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — claim: real GitHub runs work and cannot land in a personal account (in progress)
+- **Change:** `SESSION_NOTES.md` (the Session 329 claim stub), `HANDOFFS.md` (the S329 receipt, `status: pending`) and this entry.
+- **Non-commit actions:** orientation only, plain reads; the dashboard run regenerated its gitignored output. Nothing pushed.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** both ledger guards run before this commit.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-04 · [ad hoc] S328 — close out: the handoff log archived, learnings #463 to #467
 - **Change:** `SESSION_NOTES.md` (the claim stub replaced by the Session 328 record: what changed, method, Session 327's handoff scored 9/10, this session's self-assessment 7/10, what's next, key files, gotchas), `HANDOFFS.md` (the S328 receipt, `status: complete`), `PROJECT_LEARNINGS.md` (#463 to #467), `CLAUDE.md` (the learnings count line) and this entry. No item left `BACKLOG.md`.
 - **Non-commit actions:** the scouting workflow `wf_8b7d78a3-e8c` (4 agents, read-only against this tree; every write in scratch clones); a watch on the CI run the push started; a rehearsal of the Session 329 claim above this record in a throwaway clone. Nothing further was pushed.

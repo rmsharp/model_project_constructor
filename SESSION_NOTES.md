@@ -81,6 +81,13 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 329 Did
+**Deliverable:** Real GitHub runs work, and cannot land in a personal account (clone-readiness audit, step 4: B3, R1, R2, R3). The operator chose the item at a picker; it needs no answer to a §5 question. (IN PROGRESS)
+**Started:** 2026-12-05
+**Status:** Session claimed. Work beginning.
+**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (read at the claim).
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 328 Did
 **Deliverable:** **The handoff log `HANDOFFS.md` archived before it reached 262,144 B (clone-readiness audit, step 2) — COMPLETE: 246,672 B to 98,267 B, 31 receipts (S281 to S310) in `docs/archive/HANDOFFS-through-2026-11-14.md`, forced past the trimmer's `SRF_RED`, no receipt lost or altered.** Also, on the operator's approval, `96bb656` was pushed to GitHub (the web-interview security fix, without the audit commits) and its CI run passed.
 **Started:** 2026-12-04 · **Completed:** 2026-12-04

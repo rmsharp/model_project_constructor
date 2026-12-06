@@ -182,6 +182,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S329
+date: 2026-12-05
+status: pending
+active_task: Real GitHub runs work, and cannot land in a personal account (clone-readiness audit, step 4: B3, R1, R2, R3). Claimed; work beginning.
+```
+
+```handoff
 session: S328
 date: 2026-12-04
 status: complete
