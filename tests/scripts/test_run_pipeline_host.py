@@ -330,6 +330,7 @@ def test_main_follows_mpc_host_when_no_host_flag_is_given(
     token."""
     monkeypatch.setenv("MPC_HOST", "github")
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
+    monkeypatch.setenv("MPC_NAMESPACE", "acme")
     _argv(monkeypatch, "--live")
 
     with pytest.raises(_Stop):
@@ -339,13 +340,14 @@ def test_main_follows_mpc_host_when_no_host_flag_is_given(
     out = capsys.readouterr().out
     assert "Host: github" in out
     # The repository target is built from the same host, not from the flag alone.
-    assert "Target: my-org on https://api.github.com" in out
+    assert "Target: acme on https://api.github.com" in out
 
 
 def test_main_follows_the_flag_when_mpc_host_is_unset(
     run_pipeline_module, runner_calls, monkeypatch, capsys
 ):
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
+    monkeypatch.setenv("MPC_NAMESPACE", "acme")
     _argv(monkeypatch, "--live", "--host", "github")
 
     with pytest.raises(_Stop):
@@ -353,6 +355,83 @@ def test_main_follows_the_flag_when_mpc_host_is_unset(
 
     assert runner_calls == [{"host": "github", "live": True}]
     assert "Host: github" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# A live GitHub run is told where to create its project (audit finding R2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("blank", [None, "", "   "])
+def test_main_refuses_a_live_github_run_with_no_namespace_before_anything_is_built(
+    run_pipeline_module, runner_calls, monkeypatch, capsys, tmp_path, blank
+):
+    """``my-org`` was a made-up name a live run fell back to; on GitHub a name that is a person
+    created the project in the token owner's personal account and reported success. Unset and
+    blank are the same: ``OrchestratorSettings`` reads a blank ``MPC_NAMESPACE`` as unset."""
+    monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
+    if blank is not None:
+        monkeypatch.setenv("MPC_NAMESPACE", blank)
+    _argv(monkeypatch, "--live", "--host", "github", "--checkpoint-dir", str(tmp_path / "cp"))
+
+    with pytest.raises(SystemExit) as excinfo:
+        run_pipeline_module.main()
+
+    assert excinfo.value.code == 2
+    shown = capsys.readouterr()
+    assert "MPC_NAMESPACE" in shown.err and "--live GitHub run" in shown.err
+    # The made-up name is mentioned only to say that it is not used, and nothing was built.
+    assert "Target:" not in shown.out
+    assert runner_calls == []
+    assert not (tmp_path / "cp").exists()
+    assert GITHUB_SECRET not in shown.out + shown.err
+
+
+def test_main_refuses_a_live_github_run_that_follows_mpc_host_and_names_no_namespace(
+    run_pipeline_module, runner_calls, monkeypatch, capsys
+):
+    monkeypatch.setenv("MPC_HOST", "github")
+    monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
+    _argv(monkeypatch, "--live")
+
+    with pytest.raises(SystemExit) as excinfo:
+        run_pipeline_module.main()
+
+    assert excinfo.value.code == 2
+    assert "MPC_NAMESPACE" in capsys.readouterr().err
+    assert runner_calls == []
+
+
+def test_main_keeps_the_preview_name_for_a_dry_run_and_the_default_group_for_gitlab(
+    run_pipeline_module, runner_calls, monkeypatch, capsys
+):
+    """Nothing is created in a dry run, and GitLab's default group is not what finding R2 is
+    about: a group that does not exist is a 404 there."""
+    monkeypatch.setenv("GITLAB_TOKEN", GITLAB_SECRET)
+    _argv(monkeypatch, "--host", "github")
+    with pytest.raises(_Stop):
+        run_pipeline_module.main()
+    assert "Target: my-org on https://api.github.com" in capsys.readouterr().out
+
+    _argv(monkeypatch, "--live", "--host", "gitlab")
+    with pytest.raises(_Stop):
+        run_pipeline_module.main()
+    assert "Target: data-science/model-drafts on https://gitlab.com" in capsys.readouterr().out
+    assert runner_calls == [
+        {"host": "github", "live": False},
+        {"host": "gitlab", "live": True},
+    ]
+
+
+def test_require_namespace_for_live_run_reads_the_mapping_it_is_given(run_pipeline_module):
+    check = run_pipeline_module.require_namespace_for_live_run
+    check("github", live=True, env={"MPC_NAMESPACE": "acme"})
+    check("github", live=False, env={})
+    check("gitlab", live=True, env={})
+    with pytest.raises(ConfigError, match="MPC_NAMESPACE"):
+        check("github", live=True, env={})
+    with pytest.raises(ConfigError, match="MPC_NAMESPACE"):
+        check("github", live=True, env={"MPC_NAMESPACE": " \t"})
 
 
 def test_main_defaults_to_gitlab_when_neither_is_given(

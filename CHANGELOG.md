@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — a `--live` GitHub run must name its owner: no made-up default (audit R2, first half)
+- **Change:** `scripts/run_pipeline.py`: `require_namespace_for_live_run` (new) refuses a `--live` GitHub run with `MPC_NAMESPACE` unset or blank, as a usage error (exit 2) before anything is built or a model is called; the dry run keeps its preview name, now the constant `GITHUB_PREVIEW_NAMESPACE`; GitLab is unchanged. `tests/scripts/test_run_pipeline_host.py` (two live-GitHub tests now name an owner; four new tests), `tests/scripts/test_run_pipeline_website_crash_resume.py` and `tests/agents/website/test_host_failure_end_to_end.py` (their live GitHub subprocess runs name one).
+- **Non-commit actions:** the four refusal tests were run with the call disabled and all four failed, then the file was restored from a copy. The first version of this commit ran only the three script test files and missed `test_host_failure_end_to_end.py`; running the whole `tests/agents/website` and `tests/scripts` directories found it, and the commit was amended (local, unpushed) so every commit stays green. Not done here and still open under step 4: the adapter's personal-account route, the first commit, the CI branch and the token documentation.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** `tests/agents/website` and `tests/scripts` in full (4,551 passed, 5 skipped for Quarto's engine; measured with the CI-branch change from the next commit also in the tree), `ruff check src/ tests/ packages/ scripts/` and `mypy` clean.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — claim: real GitHub runs work and cannot land in a personal account (in progress)
 - **Change:** `SESSION_NOTES.md` (the Session 329 claim stub), `HANDOFFS.md` (the S329 receipt, `status: pending`) and this entry.
 - **Non-commit actions:** orientation only, plain reads; the dashboard run regenerated its gitignored output. Nothing pushed.

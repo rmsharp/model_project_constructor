@@ -476,7 +476,10 @@ def test_a_github_creation_reply_of_the_wrong_shape_is_a_repository_error_and_re
     checkpoints = tmp_path / "checkpoints"
     with serving_raw(reply) as server:
         env = {k: v for k, v in os.environ.items() if not k.startswith("MPC_")}
-        env.update(MPC_HOST="github", MPC_HOST_URL=server.url, GITHUB_TOKEN=TOKEN)
+        # A live GitHub run names its owner (it has no default); this host answers any organisation.
+        env.update(
+            MPC_HOST="github", MPC_HOST_URL=server.url, GITHUB_TOKEN=TOKEN, MPC_NAMESPACE="acme"
+        )
         base = [sys.executable, str(SCRIPT), "--live", "--host", "github"]
         base += ["--checkpoint-dir", str(checkpoints)]
         failed = subprocess.run(

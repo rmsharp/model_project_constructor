@@ -162,6 +162,9 @@ def test_the_pipeline_script_prints_and_saves_none_of_it(
         GITLAB_TOKEN=TOKEN,
         GITHUB_TOKEN=TOKEN,
     )
+    if host == "github":
+        # A live GitHub run names its owner: it has no default (audit finding R2).
+        env["MPC_NAMESPACE"] = "my-org"
     checkpoints = tmp_path / "checkpoints"
     completed = subprocess.run(
         [

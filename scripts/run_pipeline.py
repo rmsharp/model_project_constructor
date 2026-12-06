@@ -140,13 +140,51 @@ def load_data_fixture() -> DataReport:
     return DataReport.model_validate_json(path.read_text(encoding="utf-8"))
 
 
+#: The GitHub owner a DRY run previews when ``MPC_NAMESPACE`` is unset. It is a made-up name, and a
+#: LIVE run never falls back to it (:func:`require_namespace_for_live_run`): on GitHub a name that
+#: belongs to a person and not an organisation used to create the project in the token owner's
+#: personal account and report success (readiness audit of 2026-12-04, finding R2).
+GITHUB_PREVIEW_NAMESPACE = "my-org"
+
+
+def require_namespace_for_live_run(
+    host: str, *, live: bool, env: Mapping[str, str] | None = None
+) -> None:
+    """Refuse a ``--live`` GitHub run that was not told where to create its project.
+
+    A live run sends a credential and creates a repository, so "where?" is a question only the
+    operator can answer: the preview name :data:`GITHUB_PREVIEW_NAMESPACE` could belong to anyone.
+    The check is made before anything is built, a checkpoint written or a model called, like
+    :func:`resolve_host`'s. A dry run sends nothing and keeps the preview name. GitLab keeps its
+    default group: a group that does not exist is a 404 there, and nothing is created anywhere
+    else (the audit's R2 is the GitHub failure; this does not change GitLab's behaviour).
+
+    A blank ``MPC_NAMESPACE`` counts as unset, as it does in ``OrchestratorSettings``.
+
+    Raises :class:`ConfigError` (the caller turns it into a usage error).
+    """
+    if not live or host != "github":
+        return
+    source = os.environ if env is None else env
+    if source.get("MPC_NAMESPACE", "").strip():
+        return
+    raise ConfigError(
+        "A --live GitHub run needs MPC_NAMESPACE: the organisation to create the project in, "
+        "or your own GitHub username to create it in your personal account. There is no "
+        f"default ({GITHUB_PREVIEW_NAMESPACE!r} is only what a dry run shows), because a name "
+        "that is not yours would otherwise create the project somewhere you did not choose."
+    )
+
+
 def build_repo_target(host: str) -> RepoTarget:
     """Build a RepoTarget appropriate for the selected host."""
     host_url = os.environ.get("MPC_HOST_URL", REPO_PLATFORMS[host].default_api_url)
     # The per-host default *namespace* is deployment policy, not host wiring, so
     # the branch stays (O3 plan §11); only the host_url default is single-sourced.
     if host == "github":
-        namespace = validate_namespace(os.environ.get("MPC_NAMESPACE", "my-org"))
+        namespace = validate_namespace(
+            os.environ.get("MPC_NAMESPACE", GITHUB_PREVIEW_NAMESPACE)
+        )
     else:
         namespace = validate_namespace(
             os.environ.get("MPC_NAMESPACE", "data-science/model-drafts")
@@ -632,6 +670,7 @@ def main() -> None:
     # settled here, before anything is built or any checkpoint is written.
     try:
         args.host = resolve_host(args.host, live=args.live)
+        require_namespace_for_live_run(args.host, live=args.live)
     except ConfigError as exc:
         parser.error(str(exc))
 
