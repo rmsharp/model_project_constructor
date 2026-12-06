@@ -90,6 +90,8 @@ _github_user = _github_routes(
     {
         ("GET", "/orgs/g"): (404, {}),
         ("GET", "/users/g"): (200, {}),
+        # Who the token belongs to: the adapter reads it to be sure a personal account is its own.
+        ("GET", "/user"): (200, {"login": "g"}),
         ("POST", "/user/repos"): _CREATED,
     }
 )

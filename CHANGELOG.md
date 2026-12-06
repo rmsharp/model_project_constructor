@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — the two older GitHub stand-ins answer `GET /user` (prep for audit R2)
+- **Change:** `tests/agents/website/success_hosts.py` and `tests/agents/website/test_host_failure_text.py`: the personal-account host now also answers `GET /user` with `{"login": "g"}`, beside the `GET /users/g` it still answers. No behaviour changes: the adapter does not call it yet. It is its own commit so that the next one, which makes the adapter read it, stays within the five-file cap.
+- **Non-commit actions:** none.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** the five host test files that use these stand-ins (248 passed).
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — a repository the GitHub adapter creates can be committed to (audit B3)
 - **Change:** `github_adapter.py`: `create_project` sends `auto_init: true`, so GitHub makes the first commit (a one-line README) and the default branch exists for `commit_files`' git-database calls; before this every real run would have been refused with 409 on an empty repository. New `tests/agents/website/github_host.py`: `FakeGitHub`, an in-memory host that keeps accounts, repositories, blobs, trees, commits and branches and refuses what GitHub's documentation says it refuses (an empty repository answers every git-database call 409; `POST /user/repos` creates only for the token's owner; a branch moves only forward), usable behind `httpx.MockTransport` or a real loopback socket. New `tests/agents/website/test_github_first_commit.py` (17 tests: the host's own strictness, the old request failing with 409, the new one working on `main`, `trunk` and `master`, the whole agent, a host whose rules leave the repository empty failing loudly after three attempts, and the real `scripts/run_pipeline.py --live --host github` completing at a socket). `test_github_adapter.py`: the two create-body assertions now include `auto_init`.
 - **Non-commit actions:** before the fix the nine tests that depend on it failed, including the real script's live run, which reproduces the audit's finding; the other eight (the host's strictness and the failure cases) passed. A scouting workflow (`wf_3474ced4-557`, read-only, documentation only) confirmed `auto_init` on both create endpoints and the 409; it found no documentation of a delay between the create call and the first commit being visible, and a community report that an organisation's required workflow or ruleset can leave an `auto_init` repository empty. Both are why the graph's three-attempt retry matters, and the second is the failing-loudly test.
