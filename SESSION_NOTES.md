@@ -82,11 +82,41 @@ updates rather than contradicts.
 ## ACTIVE TASK
 
 ### What Session 329 Did
-**Deliverable:** Real GitHub runs work, and cannot land in a personal account (clone-readiness audit, step 4: B3, R1, R2, R3). The operator chose the item at a picker; it needs no answer to a §5 question. (IN PROGRESS)
-**Started:** 2026-12-05
-**Status:** Session claimed. Work beginning.
-**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (read at the claim).
-**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+**Deliverable:** **Real GitHub runs work, and cannot land in a personal account (clone-readiness audit, step 4: B3, R1, R2, R3) — COMPLETE: 12 commits after the claim, none pushed; the full suite passes (10,792); a run against a real GitHub (audit R7) is still unproven.** The empty repository is created with a first commit (B3), a live GitHub run names its owner and creates only in an organisation or the token owner's own account (R2), the generated CI runs on the host's default branch (R3), and the token permissions are written down (R1).
+**Started:** 2026-12-05 · **Completed:** 2026-12-05
+**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`. **Ledger:** `CHANGELOG: written` — every commit has its entry; this close-out's is the newest.
+#### What changed
+Claim `983b59f`. **B3** `409d200`: `create_project` sends `auto_init`; `tests/agents/website/github_host.py` is a stateful stand-in (`FakeGitHub`: empty repository answers 409 to the git calls, `base_tree`, fast-forward-only refs, org/user routes, `GET /user`); 17 tests, nine of which fail on the old request, among them the real `scripts/run_pipeline.py --live --host github` at a loopback socket. **R2** `41a72e1` (a live GitHub run with no `MPC_NAMESPACE` is a usage error, exit 2, before anything is built; a dry run keeps the preview name `my-org`), prep `48445f2`, adapter `3c8e708` (after the organisation 404 the adapter asks `GET /user`, compares the login without regard to case, and refuses any other name before creating anything; 25 tests failed before it). **R3** `4e4d466` (the workflow filters on the branch the host created) and `7c6c83e` (the name is written as an ASCII YAML scalar with `+` and a leading `!` escaped). **R1** `6efec37`. **Review fixes** `bd2e95a` (troubleshooting rows), `e76869e` (two stale `BACKLOG.md` sentences, 318 B smaller), `33bdb37` and `8c3b3ee` (test strength, retired stand-in routes), `9b57b0d` (the script's `--live` help). This close-out: `SESSION_NOTES.md`, `HANDOFFS.md`, `PROJECT_LEARNINGS.md` #468 to #473, `CLAUDE.md`'s count line, `CHANGELOG.md`.
+#### Method and verification
+**Operator ruling:** the picker chose step 4. **Scouting** `wf_3474ced4-557` (6 agents, 0.73 M tokens): GitHub's facts with quotes, each checked by a second agent; its verifiers finished after R3 was committed and corrected it (#472). **Review** `wf_a56c812b-82c` (28 agents, 2.85 M): five lenses (GitHub semantics, stand-in faithfulness, regressions, documentation accuracy, the YAML filter); 23 findings, 21 confirmed (all nits, none important), 2 refuted; five or more mutants in scratch copies, one survived (DEL in the name table). The confirmed nits are fixed except two, below. **Full suite** 10,792 passed, 16 skipped, 6 xfailed (the coverage gate holds); `ruff check src/ tests/ packages/ scripts/` and `mypy` clean; both ledger guards pass. The rendered workflow was parsed with PyYAML and with Ruby's libyaml, comparing code points, for ten hostile names.
+**Not verified:** anything against a real GitHub (audit R7); that GitHub's own workflow parser reads `\U` and `\x` escapes as those two do; the status a pending fine-grained token gets on creation (the sources call it undocumented). **Left as it is, on purpose:** (1) for an organisation that exists but refuses the creation the message names the project, not the owner (the wording is old, GitLab's is the same; the new `TROUBLESHOOTING.md` row says how to read it); (2) `--resume` of an already complete live GitHub run without `MPC_NAMESPACE` is refused too, and the docs say so.
+
+### Session 328 Handoff Evaluation (by Session 329)
+
+**Score: 9/10.**
+- **+** "Step 4 needs no answer" was true; the key files (`github_adapter.py`, `scripts/run_pipeline.py:149`) were where it said, and its gotchas held: both guards passed at the claim, and the rule to rehearse the next claim above the record kept the close-out inside the budget. The audit's order made the picker a single question.
+- **−** It named the adapter at `:111` but not that three more places (the script's default name, the workflow template, the older stand-ins) had to move with B3 and R2, which is most of this session's size. **ROI: high.**
+
+### Session 329 Self-Assessment
+
+**Score: 7/10.**
+- **+** Oriented with plain reads and waited; reproduced B3 with a stateful stand-in before fixing it (nine tests red, then green); one slice per commit inside the five-file cap, each with its ledger entry; scouted before building and had the whole diff attacked after (21 nits, none important), then fixed what was confirmed.
+- **−** (1) Committed R3 before the scout's verifiers finished, so a hardening commit followed (#472, #469). (2) A commit went out after three hand-picked test files and broke a fourth (amended, #468). (3) A commit went out beside a lint failure I had piped through `tail` (amended, #468). (4) The documentation I wrote stated causes the sources did not support and quoted one wrong prefix; the review's 21 nits were mostly there (#473). (5) About 3.6 M agent tokens for a change of this size.
+- **Decay term:** `SESSION_NOTES.md` 142,785 B at Phase 0 to about 150 KB with this record; no trim is due (fires above 196,608 B). `HANDOFFS.md` 101,689 B with the finished receipt. `BACKLOG.md` 258,786 to 258,468 B (the room for the next claim grew). `PROJECT_LEARNINGS.md` +6 rows.
+
+**What's next** (estimates unless derived).
+1. **The operator picks from the audit's order** (`audits/2026-12-04-clone-readiness-audit.md` §3; steps 0, 2 and 4 are done): step 1, the `BACKLOG.md` cleanup (needs Q24 and the rest of Q1: may the report ever be public); step 3, the restart fix (B2; Q4); step 5, data checks (B5; Q3); then R4 to R7 and the rest. **R7 (a run against a real GitHub, a throwaway account) is the only thing that settles whether step 4 works**; it needs a token and an organisation or username from the operator.
+2. **Push:** GitHub is at `96bb656`. Sessions 327 to 329 are unpushed (23 commits with this close-out) and an ordinary push publishes the audit report. The decision is the operator's.
+3. **No ledger trim is due.** `SESSION_NOTES.md`'s seventeenth fires above 196,608 B (an estimate: Sessions 332 to 336). `HANDOFFS.md`'s third needs `--force` from 246,672 B and is far off.
+
+**Key files.** `src/model_project_constructor/agents/website/github_adapter.py:134` (`auto_init`) and `:160` (`_resolve_owner_create_path`); `scripts/run_pipeline.py:151` (`require_namespace_for_live_run`); `src/model_project_constructor/agents/website/governance_templates.py:902` and `:933` (`_yaml_double_quoted`, `_branch_filter`); `tests/agents/website/github_host.py` (the stand-in), `test_github_first_commit.py`, `test_github_owner.py`, `test_github_ci_branch.py`; `TROUBLESHOOTING.md:515` (the five new rows); `audits/2026-12-04-clone-readiness-audit.md:69` (order).
+
+**Gotchas.**
+1. **B2, B4, B5 and R4 to R7 are untouched** and so is GitLab, whose default group `data-science/model-drafts` is still a placeholder (R6's territory, with the website CLI's `--namespace`).
+2. **`FakeGitHub` is as faithful as its docstring and no more**; its organisation lookup answers 200 only for organisations the token's owner can create in, so no test reaches "the organisation exists but refuses creation".
+3. **`BACKLOG.md` still has little room** (the plain-language index is the constraint, not the file); rehearse the next claim above your record before closing out (#456).
+4. A `ruff format --check src tests` run reports 87 files; that is old, not this session's, so format only the files you touch.
+5. Standing: never `git stash`; do not edit `docs/wiki/`; do not run the `WIKI_CLONE= ` lines at `docs/planning/enterprise-migration.md:1384` and `:1434`; absolute paths in Bash; gate a commit on the check's exit status (#468).
 
 ### What Session 328 Did
 **Deliverable:** **The handoff log `HANDOFFS.md` archived before it reached 262,144 B (clone-readiness audit, step 2) — COMPLETE: 246,672 B to 98,267 B, 31 receipts (S281 to S310) in `docs/archive/HANDOFFS-through-2026-11-14.md`, forced past the trimmer's `SRF_RED`, no receipt lost or altered.** Also, on the operator's approval, `96bb656` was pushed to GitHub (the web-interview security fix, without the audit commits) and its CI run passed.

@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — close out: GitHub live runs, learnings #468 to #473
+- **Change:** `SESSION_NOTES.md` (the Session 329 record, the Session 328 handoff evaluation scored 9, the self-assessment scored 7, what is next), `HANDOFFS.md` (the S329 receipt finished), `PROJECT_LEARNINGS.md` (#468 to #473: gate a commit on exit status and run the whole directories; a value written for two readers needs two escapings; finding an account is not the right to create in it; a counting guard's exemption names the site; read a scouting run's verdicts before committing on its facts; quote an error string from the code that emits it), `CLAUDE.md` (count 473, Sessions 9 to 329).
+- **Non-commit actions:** the review `wf_a56c812b-82c` found 23 and confirmed 21 (an earlier entry in this file, `bd2e95a`'s, says 20 and 1: the counts there were read from a truncated output and are corrected here); the scouting run `wf_3474ced4-557` (6 agents). The suite ran once in full after the last code change: 10,792 passed, 16 skipped, 6 xfailed.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** `tests/test_read_budget.py` and `tests/test_session_notes_census.py` pass after the record was written; the real script ran at a loopback socket (see the receipt). **Not verified:** a real GitHub (audit R7); `ruff format --check` still reports 87 files that were not this session's.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — `scripts/run_pipeline.py --live` says that a GitHub run needs `MPC_NAMESPACE` (review of audit R2)
 - **Change:** `scripts/run_pipeline.py`: the module's usage text and the `--live` help now say a live GitHub run needs `MPC_NAMESPACE` (an organization, or your own username). Until now only the refusal itself and `docs/tutorial.md` §5c said it.
 - **Non-commit actions:** none. The review also noted that the check runs before `--resume` is resolved, so resuming an already complete live GitHub run without the variable is refused too; left as it is (a resume of an incomplete run does create through the namespace) and stated in `TROUBLESHOOTING.md`.
