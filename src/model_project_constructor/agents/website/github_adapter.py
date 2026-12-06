@@ -160,13 +160,21 @@ class GitHubAdapter(RepoClient):
     def _resolve_owner_create_path(self, namespace: str) -> str:
         """Return the repo-creation path for ``namespace``.
 
-        Tries organization first (``GET /orgs/{namespace}``); a 404 falls
-        back to treating ``namespace`` as a user account. GitHub's API only
-        allows creating a repo under an organization or the *authenticated*
-        user's own account (never an arbitrary third-party user), so the
-        user branch still confirms the account exists (preserving the old
-        adapter's "owner lookup failed" failure mode) but creates via
-        ``POST /user/repos`` rather than a namespace-scoped path.
+        Tries organization first (``GET /orgs/{namespace}``); a 404 means
+        ``namespace`` is not an organization, and the only other place GitHub
+        creates a repository is the *authenticated* user's own account
+        (``POST /user/repos``): there is no endpoint for anyone else's. So
+        the personal route is used only when ``namespace`` IS that account,
+        which ``GET /user`` says (logins are not case sensitive).
+
+        This used to look the name up as ``/users/{namespace}`` and, finding
+        any account, create via ``POST /user/repos``: a name that belonged to
+        someone else created the project in the token owner's account, and
+        the run reported success (readiness audit, finding R2). Now it is a
+        :class:`RepoClientError` before anything is created. ``GET /user``
+        needs no permission from a personal access token, but an installation
+        token (and a workflow's ``GITHUB_TOKEN``) is refused it; that is the
+        same ``owner lookup failed`` error, with the host's words.
         """
 
         try:
@@ -183,13 +191,20 @@ class GitHubAdapter(RepoClient):
                 f"{response.status_code} {response_text(response)}"
             )
 
+        context = f"owner lookup failed for {namespace!r}"
         try:
-            response = self._client.get(f"/users/{namespace}")
+            response = self._client.get("/user")
         except httpx.HTTPError as exc:
+            raise RepoClientError(f"{context}: {exc}") from exc
+        _ok_or_raise(response, context)
+        login = reply_string(_parse_json(response, context), "login", context=context)
+        if login.casefold() != namespace.casefold():
             raise RepoClientError(
-                f"owner lookup failed for {namespace!r}: {exc}"
-            ) from exc
-        _ok_or_raise(response, f"owner lookup failed for {namespace!r}")
+                f"{namespace!r} is not an organization this token can see, and it is not the "
+                f"account the token belongs to ({login!r}). GitHub creates a repository only in "
+                f"an organization or in the token owner's own account: name the organization, "
+                f"or {login!r} to create the project in your personal account."
+            )
         return "/user/repos"
 
     @scrubbed_errors

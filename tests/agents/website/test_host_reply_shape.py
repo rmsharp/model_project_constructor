@@ -65,8 +65,8 @@ URL = "https://h.example/g/p"
 FILES = {"README.md": "# r\n"}
 GITLAB = SHIPPED[0]
 GITHUB = SHIPPED[1]
-#: The same host answering for a personal account: ``GET /orgs/g`` is a 404, ``GET /users/g`` a
-#: 200, and the project is created with ``POST /user/repos``.
+#: The same host answering for a personal account: ``GET /orgs/g`` is a 404, ``GET /user`` a 200
+#: naming ``g`` as the token's owner, and the project is created with ``POST /user/repos``.
 GITHUB_USER = SHIPPED[2]
 
 #: A field that must be a non-empty string (an address, a sha, GitHub's ``owner/name``) or an
@@ -127,6 +127,11 @@ SITES = [
         {("full_name",): TEXT, ("html_url",): TEXT}, None, creates=True,
     ),
     Site(
+        # Who the token belongs to: the personal route is used only when the operator named it.
+        "github-user-lookup", GITHUB_USER, "create_project", "GET", "/user", 200,
+        {"login": "g"}, {("login",): TEXT}, ("POST", "/user/repos"),
+    ),
+    Site(
         "github-user-create", GITHUB_USER, "create_project", "POST", "/user/repos", 201,
         {"full_name": "g/n", "html_url": URL, "default_branch": "main"},
         {("full_name",): TEXT, ("html_url",): TEXT}, None, creates=True,
@@ -162,6 +167,8 @@ def context_of(site: Site) -> str:
     shipped = site.shipped
     if site.name == "gitlab-group-lookup":
         return f"group lookup failed for {shipped.namespace!r}"
+    if site.name == "github-user-lookup":
+        return f"owner lookup failed for {shipped.namespace!r}"
     if site.creates:
         return "create_project failed for 'n'"
     if shipped.host == "gitlab":
@@ -729,7 +736,7 @@ REFUSED_BEFORE_ANYTHING_IS_MADE = [
     *[
         pytest.param(
             GITHUB,
-            {("GET", "/orgs/g"): 404, ("GET", "/users/g"): status},
+            {("GET", "/orgs/g"): 404, ("GET", "/user"): status},
             "owner lookup failed for 'g'",
             id=f"github-user-{status}",
         )
@@ -908,7 +915,7 @@ def _parse_json_reads(module: object) -> list[tuple[int, bool]]:
 def test_every_reply_an_adapter_reads_goes_through_a_reply_helper(
     module: object, shipped: Shipped
 ) -> None:
-    """The nine sites above are listed by hand; this is what makes a tenth show up. A new
+    """The sites above are listed by hand; this is what makes a new one show up. A new
     ``_parse_json`` read is counted here (so the list above must grow with it), and one whose
     result is subscripted, or used in any way but as the first argument of ``reply_object``,
     ``reply_string`` or ``reply_id``, is refused. The neighbouring failure classes have a guard of
@@ -921,6 +928,6 @@ def test_every_reply_an_adapter_reads_goes_through_a_reply_helper(
     expected = sum(
         1
         for site in SITES
-        if site.shipped.host == shipped.host and site.shipped.name != "github-user"
+        if site.shipped.host == shipped.host and site.name != "github-user-create"
     )
     assert len(reads) == expected, (len(reads), expected)

@@ -294,7 +294,7 @@ class TestCreateProject:
             _route(
                 {
                     ("GET", "/orgs/alice"): httpx.Response(404, json={"message": "Not Found"}),
-                    ("GET", "/users/alice"): _raise_connect_error,
+                    ("GET", "/user"): _raise_connect_error,
                 }
             )
         )
@@ -306,7 +306,7 @@ class TestCreateProject:
             _route(
                 {
                     ("GET", "/orgs/alice"): httpx.Response(404, json={"message": "Not Found"}),
-                    ("GET", "/users/alice"): httpx.Response(500, json={"message": "boom"}),
+                    ("GET", "/user"): httpx.Response(500, json={"message": "boom"}),
                 }
             )
         )
@@ -330,7 +330,7 @@ class TestCreateProject:
             _route(
                 {
                     ("GET", "/orgs/alice"): httpx.Response(404, json={"message": "Not Found"}),
-                    ("GET", "/users/alice"): httpx.Response(200, json={"login": "alice"}),
+                    ("GET", "/user"): httpx.Response(200, json={"login": "alice"}),
                     ("POST", "/user/repos"): create_repo,
                 }
             )
@@ -341,6 +341,52 @@ class TestCreateProject:
         assert info.id == "alice/foo"
         assert info.url == "https://github.com/alice/foo"
         assert info.default_branch == "main"
+
+    def test_a_name_that_is_not_the_token_owners_is_refused_before_anything_is_created(
+        self,
+    ) -> None:
+        # No ``POST /user/repos`` is mapped: reaching it fails the test as an unexpected request.
+        adapter = _adapter_with_transport(
+            _route(
+                {
+                    ("GET", "/orgs/bob"): httpx.Response(404, json={"message": "Not Found"}),
+                    ("GET", "/user"): httpx.Response(200, json={"login": "alice"}),
+                }
+            )
+        )
+        with pytest.raises(RepoClientError, match="'bob'.*'alice'.*organization"):
+            adapter.create_project(namespace="bob", name="foo", visibility="private")
+
+    def test_the_token_owners_login_is_compared_without_regard_to_case(self) -> None:
+        adapter = _adapter_with_transport(
+            _route(
+                {
+                    ("GET", "/orgs/ALICE"): httpx.Response(404, json={"message": "Not Found"}),
+                    ("GET", "/user"): httpx.Response(200, json={"login": "alice"}),
+                    ("POST", "/user/repos"): httpx.Response(
+                        201,
+                        json={"full_name": "alice/foo", "html_url": "https://github.com/alice/foo"},
+                    ),
+                }
+            )
+        )
+        info = adapter.create_project(namespace="ALICE", name="foo", visibility="private")
+        assert info.id == "alice/foo"
+
+    @pytest.mark.parametrize("reply", [{}, {"login": ""}, {"login": 7}, []])
+    def test_a_user_reply_with_no_usable_login_is_a_client_error_and_creates_nothing(
+        self, reply: object
+    ) -> None:
+        adapter = _adapter_with_transport(
+            _route(
+                {
+                    ("GET", "/orgs/alice"): httpx.Response(404, json={"message": "Not Found"}),
+                    ("GET", "/user"): httpx.Response(200, json=reply),
+                }
+            )
+        )
+        with pytest.raises(RepoClientError, match="login|JSON object"):
+            adapter.create_project(namespace="alice", name="foo", visibility="private")
 
     def test_create_project_network_error_raises_client_error(self) -> None:
         adapter = _adapter_with_transport(

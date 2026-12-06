@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-05 · [ad hoc] S329 — a GitHub project is created in an organisation or the token owner's own account, never another's (audit R2, second half)
+- **Change:** `github_adapter.py`: after `GET /orgs/{ns}` answers 404, `_resolve_owner_create_path` asks `GET /user` whose token it holds and uses `POST /user/repos` only when `ns` is that login (compared without regard to case); any other name is a `RepoClientError` that names both and says what GitHub allows, raised before anything is created. It used to look the name up as `GET /users/{ns}` and, finding any account, create the project in the token owner's account and report success. `GET /user` refused (an installation token, a workflow's `GITHUB_TOKEN`) is the same `owner lookup failed` error with the host's words. New `tests/agents/website/test_github_owner.py` (20 tests: the adapter's routes and refusals, a hostile login, the whole agent, and the real `scripts/run_pipeline.py` for the operator's own account, someone else's name and no name at all). `test_github_adapter.py` (three lookup tests move to `GET /user`; three new) and `test_host_reply_shape.py` (the new reply is a listed site, `github-user-lookup`; the guard that counts reply reads no longer skips it).
+- **Non-commit actions:** before the change 25 tests failed, among them the audit's scenario; with the comparison made case-sensitive 3 fail. The scouting run (`wf_3474ced4-557`) supplied the facts: `GET /user` works for classic and fine-grained tokens and is not offered to installation tokens; logins are not case sensitive; there is no endpoint that creates a repository for another user. Not changed: the website command's own `--namespace` default (`data-science/model-drafts`, audit R6's territory) and GitLab.
+- **Commit/PR:** this commit
+- **Session:** S329 · **Verified:** `tests/agents/website`, `tests/scripts` and `tests/orchestrator` in full (4,976 passed, 5 skipped for Quarto's engine), `ruff check src/ tests/ packages/ scripts/` and `mypy` clean. **Not verified:** against a real GitHub, as for B3.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — the two older GitHub stand-ins answer `GET /user` (prep for audit R2)
 - **Change:** `tests/agents/website/success_hosts.py` and `tests/agents/website/test_host_failure_text.py`: the personal-account host now also answers `GET /user` with `{"login": "g"}`, beside the `GET /users/g` it still answers. No behaviour changes: the adapter does not call it yet. It is its own commit so that the next one, which makes the adapter read it, stays within the five-file cap.
 - **Non-commit actions:** none.
