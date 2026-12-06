@@ -316,7 +316,7 @@ class TestCreateProject:
     def test_org_missing_falls_back_to_authenticated_user_repos(self) -> None:
         def create_repo(request: httpx.Request) -> httpx.Response:
             payload = json.loads(request.content)
-            assert payload == {"name": "foo", "private": False}
+            assert payload == {"name": "foo", "private": False, "auto_init": True}
             return httpx.Response(
                 201,
                 json={
@@ -472,7 +472,7 @@ class TestCreateProject:
         def create_repo(request: httpx.Request) -> httpx.Response:
             assert request.url.path == "/orgs/acme/repos"
             payload = json.loads(request.content)
-            assert payload == {"name": "foo", "private": True}
+            assert payload == {"name": "foo", "private": True, "auto_init": True}
             return httpx.Response(
                 201,
                 json={

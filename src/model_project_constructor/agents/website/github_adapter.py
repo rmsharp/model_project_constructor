@@ -12,14 +12,20 @@ intentionally thin:
 - ``create_project`` resolves the target owner (organization first, then
   the authenticated user — GitHub's API only allows creating a repo under
   an organization or the token's own account, never an arbitrary
-  third-party user) and creates a repo under it, translating name
-  collisions to :class:`RepoNameConflictError` and every other error to
+  third-party user) and creates a repo under it with ``auto_init`` so that
+  it is not empty, translating name collisions to
+  :class:`RepoNameConflictError` and every other error to
   :class:`RepoClientError`.
 - ``commit_files`` issues a single atomic multi-file commit by walking the
   git data API: ref -> parent commit -> blobs -> tree -> commit -> ref
   update. This mirrors ``gitlab_adapter.commit_files``'s "one commit per
   call" contract so the RETRY_BACKOFF loop in the LangGraph sees identical
-  semantics on both platforms.
+  semantics on both platforms. The walk starts from the default branch's
+  tip, which only exists once the repository has a commit: GitHub refuses
+  these calls on an empty one (409), which is why ``create_project`` asks
+  for the first commit. That first commit is a one-line README, and the
+  commit built here lays its files over its tree, so a file named
+  ``README.md`` replaces it.
 
 Per the Phase 4B handoff (architecture-plan §14): this module is **not**
 unit-tested against a live GitHub. The test suite drives it against
@@ -125,8 +131,11 @@ class GitHubAdapter(RepoClient):
 
         private = visibility != "public"
         try:
+            # ``auto_init`` makes GitHub create the first commit (a README) on the default branch.
+            # Without it the repository is EMPTY, and the git database calls ``commit_files`` makes
+            # are refused on an empty repository (409), so no real run could have worked.
             response = self._client.post(
-                create_path, json={"name": name, "private": private}
+                create_path, json={"name": name, "private": private, "auto_init": True}
             )
         except httpx.HTTPError as exc:
             raise RepoClientError(f"create_project failed for {name!r}: {exc}") from exc
