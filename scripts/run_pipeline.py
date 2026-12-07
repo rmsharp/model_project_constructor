@@ -245,6 +245,22 @@ def resolve_host_url(host: str, env: Mapping[str, str] | None = None) -> str:
     return checked_host_url(raw) if raw.strip() else REPO_PLATFORMS[host].default_api_url
 
 
+def checked_namespace(raw: str) -> str:
+    """``MPC_NAMESPACE`` stripped and validated; one holding an ``@`` is refused unechoed.
+
+    ``validate_namespace`` quotes the value it refuses, and a URL with a token in it
+    (``https://oauth2:TOKEN@host/group``) would be printed whole. No GitLab group or GitHub owner
+    has an ``@`` in its name. Raises :class:`ConfigError`.
+    """
+    text = raw.strip()
+    if "@" in text:
+        raise ChoiceError(
+            "MPC_NAMESPACE must be a group path, not a URL or an address with a user name. "
+            "(The value is not shown, because it holds an @ and may hold a credential.)"
+        )
+    return validate_namespace(text)
+
+
 def resolve_namespace(host: str, env: Mapping[str, str] | None = None) -> str:
     """The group or organisation this run's project is created in: ``MPC_NAMESPACE``, else the
     host's default (:data:`GITLAB_DEFAULT_NAMESPACE`, or GitHub's preview name, which a live run
@@ -256,7 +272,7 @@ def resolve_namespace(host: str, env: Mapping[str, str] | None = None) -> str:
     source = os.environ if env is None else env
     raw = source.get("MPC_NAMESPACE", "").strip()
     if raw:
-        return validate_namespace(raw)
+        return checked_namespace(raw)
     return GITHUB_PREVIEW_NAMESPACE if host == "github" else GITLAB_DEFAULT_NAMESPACE
 
 
@@ -888,7 +904,7 @@ def merge_saved(
     )
     same_setting(
         "MPC_NAMESPACE",
-        lambda raw: validate_namespace(raw.strip()),
+        checked_namespace,
         saved.namespace,
         resolve_namespace(saved.host, {}),
     )
@@ -915,7 +931,9 @@ def merge_saved(
 
     db = saved.database
     if args.db_url is not None:
-        given = database_choice(args.db_url, cwd=cwd)
+        # Digested with the saved salt, so an equal query string (which can name the server) is
+        # an equal digest and a different one is refused.
+        given = database_choice(args.db_url, cwd=cwd, salt=None if db is None else db.salt)
         if db is None or not db.same_place(given):
             raise conflict(
                 "--db-url", saved=None if db is None else db.describe(), given=given.describe()

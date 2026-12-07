@@ -115,8 +115,19 @@ def test_an_edited_or_deleted_file_is_reported(tmp_path: Path) -> None:
         f"snowflake://ann:p@acct/db?token={SECRET}",
         f"mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BX%7D%3BUID%3Dann%3BPWD%3D{SECRET}",
         f"trino://ann@trino.corp/cat?sig=abc{SECRET}",
+        # An unencoded ``&`` turns the rest of a value into a parameter NAME (review, Session 330).
+        f"sqlite:///x.db?password=Tr0ub&{SECRET}=x",
+        f"mssql+pyodbc:///?odbc_connect=DRIVER={{X}};UID=u;PWD=Tr0ub&{SECRET};Encrypt=yes",
     ],
-    ids=["userinfo", "query-password", "query-token", "odbc-connect", "query-signature"],
+    ids=[
+        "userinfo",
+        "query-password",
+        "query-token",
+        "odbc-connect",
+        "query-signature",
+        "ampersand-in-a-value",
+        "unencoded-odbc-connect",
+    ],
 )
 def test_no_secret_of_a_database_address_is_saved(url: str) -> None:
     choice = database_choice(url)
@@ -138,17 +149,28 @@ def test_a_password_free_address_is_saved_whole_so_a_restart_can_reuse_it() -> N
         host="db.corp",
         port=5432,
         database="claims",
-        query_keys=[],
+        query_check=None,
         withheld=False,
         url="postgresql://ann@db.corp:5432/claims",
     )
+    assert choice.salt is None
 
 
-def test_the_query_keys_are_kept_and_sorted_but_not_their_values() -> None:
+def test_the_query_string_is_kept_only_as_a_salted_digest() -> None:
     choice = database_choice("postgresql://h/d?sslmode=require&application_name=mpc")
-    assert choice.query_keys == ["application_name", "sslmode"]
-    assert "require" not in choice.model_dump_json()
+    saved = choice.model_dump_json()
+    assert "require" not in saved and "sslmode" not in saved and "application_name" not in saved
     assert choice.withheld is True
+    assert choice.query_check is not None and choice.query_check.startswith("scrypt$")
+    # A fresh salt each time, so the same query string gives a different digest in two records.
+    assert database_choice("postgresql://h/d?sslmode=require").query_check != (
+        database_choice("postgresql://h/d?sslmode=require").query_check
+    )
+
+
+def test_the_order_of_the_query_parameters_does_not_matter() -> None:
+    saved = database_choice("postgresql://h/d?a=1&b=2")
+    assert saved.same_place(database_choice("postgresql://h/d?b=2&a=1", salt=saved.salt))
 
 
 def test_a_relative_sqlite_file_is_saved_by_its_absolute_path(tmp_path: Path) -> None:
@@ -156,6 +178,22 @@ def test_a_relative_sqlite_file_is_saved_by_its_absolute_path(tmp_path: Path) ->
     assert choice.database == str(tmp_path / "claims.db")
     assert choice.url == f"sqlite:///{tmp_path / 'claims.db'}"
     assert choice.withheld is False
+
+
+def test_a_sqlite_tilde_is_saved_as_sqlalchemy_opens_it(tmp_path: Path, monkeypatch) -> None:
+    """SQLAlchemy does not expand ``~``: the run opens a folder named ``~`` in the current one,
+    so a resume that reuses the saved address must open that same file (review, Session 330)."""
+    import os
+
+    import sqlalchemy as sa
+
+    monkeypatch.chdir(tmp_path)
+    url = "sqlite:///~/claims.db"
+    choice = database_choice(url)
+    opened = sa.create_engine(url).dialect.create_connect_args(sa.make_url(url))[0][0]
+    assert choice.database is not None
+    assert os.path.realpath(choice.database) == os.path.realpath(opened)
+    assert os.path.realpath(choice.database) == os.path.realpath(tmp_path / "~" / "claims.db")
 
 
 @pytest.mark.parametrize("url", ["sqlite://", "sqlite:///:memory:"])
@@ -168,8 +206,10 @@ def test_an_in_memory_sqlite_database_has_no_path_to_make_absolute(url: str) -> 
     [
         f"postgresql://ann:pa@{SECRET}@db.corp/claims",
         f"postgresql://ann:{SECRET}@db.corp:$DB_PORT/claims",
+        # A second ``@`` followed by ``?k=v`` passes the data agent's check (review, Session 330).
+        f"postgresql://ann:Sunset@{SECRET}?k=Q9@dbhost:5432/claims",
     ],
-    ids=["unencoded-at-in-password", "unexpanded-variable"],
+    ids=["unencoded-at-in-password", "unexpanded-variable", "second-at-before-a-query"],
 )
 def test_an_address_that_cannot_be_read_reliably_is_refused_without_its_secret(url: str) -> None:
     with pytest.raises(ChoiceError) as caught:
@@ -178,25 +218,48 @@ def test_an_address_that_cannot_be_read_reliably_is_refused_without_its_secret(u
     assert "%40" in str(caught.value)
 
 
-def test_an_address_that_is_not_one_is_refused() -> None:
-    with pytest.raises(ChoiceError, match="cannot read"):
-        database_choice("not a database address")
+def test_an_address_that_is_not_one_is_refused_without_being_repeated() -> None:
+    url = f"postgresql://reporting:$DB_PORT/claims?jwt={SECRET}"
+    with pytest.raises(ChoiceError, match="cannot read") as caught:
+        database_choice(url)
+    assert SECRET not in str(caught.value)
 
 
-def test_two_addresses_name_the_same_place_whatever_their_secrets() -> None:
+def test_two_addresses_name_the_same_place_whatever_their_password() -> None:
     saved = database_choice("postgresql://ann:old@db.corp/claims?sslmode=require")
-    assert saved.same_place(database_choice("postgresql://ann:new@db.corp/claims?sslmode=verify"))
-    assert not saved.same_place(database_choice("postgresql://ann:old@db.prod/claims?sslmode=r"))
-    assert not saved.same_place(database_choice("postgresql://ann:old@db.corp/claims"))
-    assert not saved.same_place(
-        database_choice("postgresql+psycopg://ann:o@db.corp/claims?sslmode=r")
-    )
+
+    def given(url: str) -> DatabaseChoice:
+        return database_choice(url, salt=saved.salt)
+
+    assert saved.same_place(given("postgresql://ann:new@db.corp/claims?sslmode=require"))
+    assert not saved.same_place(given("postgresql://ann:old@db.corp/claims?sslmode=verify"))
+    assert not saved.same_place(given("postgresql://ann:old@db.prod/claims?sslmode=require"))
+    assert not saved.same_place(given("postgresql://ann:old@db.corp/claims"))
+    assert not saved.same_place(given("postgresql+psycopg://ann:o@db.corp/claims?sslmode=require"))
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("postgresql://ann:pw@/claims?host=db.prod", "postgresql://ann:pw@/claims?host=db.other"),
+        (
+            "mssql+pyodbc:///?odbc_connect=SERVER%3Dprod%3BDATABASE%3Dclaims",
+            "mssql+pyodbc:///?odbc_connect=SERVER%3Dtest%3BDATABASE%3Dscratch",
+        ),
+    ],
+    ids=["host-in-the-query", "odbc-connect"],
+)
+def test_a_server_named_in_the_query_string_is_compared(first: str, second: str) -> None:
+    """Review, Session 330: comparing only the parameter names let a resume switch servers."""
+    saved = database_choice(first)
+    assert saved.same_place(database_choice(first, salt=saved.salt))
+    assert not saved.same_place(database_choice(second, salt=saved.salt))
 
 
 def test_a_description_shows_the_place_and_says_what_was_left_out() -> None:
     text = database_choice(f"postgresql://ann:{SECRET}@db.corp:5432/claims?sslmode=x").describe()
-    assert text.startswith("postgresql://ann@db.corp:5432/claims")
-    assert "not saved" in text
+    assert text.startswith("postgresql://ann@db.corp:5432/claims?…")
+    assert "not saved" in text and "sslmode" not in text
 
 
 # --------------------------------------------------------------------------- model endpoints ---
@@ -231,8 +294,12 @@ def test_the_bedrock_endpoint_is_its_region_its_address_and_its_profile() -> Non
     [
         ("https://[::1]:8443/v1", "https://[::1]:8443/v1"),
         ("https://gw.corp:notaport/v1", "(an address that cannot be read)"),
+        # A credential written without ``//`` is in the path, not the user name (review, S330).
+        (f"oauth2:{SECRET}@gw.corp", "(an address that cannot be read)"),
+        (f"https:/oauth2:{SECRET}@gw.corp", "(an address that cannot be read)"),
+        (f"https://gw.corp/oauth2:{SECRET}@x", "(an address that cannot be read)"),
     ],
-    ids=["ipv6", "unreadable"],
+    ids=["ipv6", "unreadable", "no-slashes", "one-slash", "at-in-the-path"],
 )
 def test_an_endpoint_address_is_kept_as_an_address(raw: str, kept: str) -> None:
     assert model_endpoint("anthropic", {"ANTHROPIC_BASE_URL": raw}) == {"ANTHROPIC_BASE_URL": kept}
@@ -271,8 +338,12 @@ def test_a_plain_host_address_is_kept() -> None:
     [
         f"https://ann:{SECRET}@gitlab.corp/api/v4",
         f"https://gitlab.corp/api/v4?private_token={SECRET}",
+        f"oauth2:{SECRET}@gitlab.corp",
+        f"https:/oauth2:{SECRET}@gitlab.corp",
+        f"https://gitlab.corp/oauth2:{SECRET}@x",
+        f"gitlab.corp/{SECRET}",
     ],
-    ids=["userinfo", "query"],
+    ids=["userinfo", "query", "no-slashes", "one-slash", "at-in-the-path", "no-scheme"],
 )
 def test_a_host_address_carrying_more_than_an_address_is_refused_unechoed(url: str) -> None:
     with pytest.raises(ChoiceError) as caught:

@@ -130,11 +130,21 @@ def built(monkeypatch, run_pipeline_module, tmp_path):
     the data runner raise, so the run stops with its interview and data request saved.
     """
     mod = run_pipeline_module
-    calls: dict = {"intake": [], "data": [], "state": {"intake": None, "crash": False}}
+    calls: dict = {
+        "intake": [],
+        "data": [],
+        "state": {"intake": None, "crash": False, "intake_crash": False},
+    }
 
     def intake(**kwargs):
         calls["intake"].append(kwargs)
-        return lambda: calls["state"]["intake"] or mod.load_intake_fixture()
+
+        def run():
+            if calls["state"]["intake_crash"]:
+                raise _Crash
+            return calls["state"]["intake"] or mod.load_intake_fixture()
+
+        return run
 
     def data(**kwargs):
         calls["data"].append(kwargs)
@@ -289,6 +299,10 @@ def test_a_restart_keeps_the_model_service_and_the_database(
         (["--live"], "--live was given, but the run was made without --live"),
         (["--db-url", "sqlite:///other.db"], "--db-url is"),
         (["--intake-fixture", "x.yaml"], "read only by --llm both"),
+        (["--model", "m2"], "--model is 'm2' now but was 'claude-opus-4-7'"),
+        (["--host", "github"], "--host is 'github' now but was 'gitlab'"),
+        (["--inventory-from-intake"], "--inventory-from-intake was given, but the run was made "),
+        (["--curated-inventory", "inv.json"], "--curated-inventory is '"),
     ],
 )
 def test_a_restart_refuses_a_different_choice_and_changes_nothing(
@@ -647,3 +661,329 @@ def test_a_resume_builds_only_the_stages_it_runs(run_pipeline_module, built, mon
 
     assert _main(run_pipeline_module, monkeypatch, "--resume", "r", "--checkpoint-dir", "cp") == 0
     assert (len(built["intake"]), len(built["data"])) == (1, 1)
+
+
+# ------------------------------------------------- the review of Session 330's first version ----
+
+
+def _finish_then_reopen_website(module, monkeypatch, cp: Path, run_id: str, *args: str) -> None:
+    """Run to the end, then remove the result so a resume runs the website stage alone."""
+    assert _main(module, monkeypatch, *args, "--run-id", run_id, "--checkpoint-dir", str(cp)) == 0
+    (cp / run_id / "RepoProjectResult.result.json").unlink()
+
+
+def test_a_database_server_named_in_the_query_string_is_held_to(
+    run_pipeline_module, built, monkeypatch, capsys
+):
+    """The first version compared only the parameter NAMES, so a resume could switch servers."""
+    url = f"postgresql://reader:{SECRET}@/claims?host=db.prod.internal"
+    _crash_after_intake(
+        run_pipeline_module,
+        monkeypatch,
+        built,
+        "--demo",
+        "--llm",
+        "data",
+        "--db-url",
+        url,
+        "--run-id",
+        "q",
+        "--checkpoint-dir",
+        "cp",
+    )
+    capsys.readouterr()
+
+    other = url.replace("db.prod.internal", "db.other.internal")
+    assert (
+        _main(
+            run_pipeline_module,
+            monkeypatch,
+            "--resume",
+            "q",
+            "--db-url",
+            other,
+            "--checkpoint-dir",
+            "cp",
+        )
+        == 2
+    )
+    shown = capsys.readouterr()
+    assert "--db-url is" in shown.err and SECRET not in shown.out + shown.err
+    assert "db.prod.internal" not in shown.out + shown.err  # the query string is never shown
+
+    assert (
+        _main(
+            run_pipeline_module,
+            monkeypatch,
+            "--resume",
+            "q",
+            "--db-url",
+            url,
+            "--checkpoint-dir",
+            "cp",
+        )
+        == 0
+    )
+    assert built["data"][-1]["db_url"] == url
+
+
+def test_a_namespace_holding_a_credential_is_refused_without_being_shown(
+    run_pipeline_module, monkeypatch, capsys, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MPC_NAMESPACE", f"https://oauth2:{SECRET}@gitlab.example.com/grp")
+    assert _main(run_pipeline_module, monkeypatch, "--demo", "--checkpoint-dir", "cp") == 2
+    shown = capsys.readouterr()
+    assert "MPC_NAMESPACE must be a group path" in shown.err
+    assert SECRET not in shown.out + shown.err
+    assert not (tmp_path / "cp").exists()
+
+
+def test_a_live_resume_still_refuses_an_mpc_host_naming_another_host(
+    run_pipeline_module, built, monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        run_pipeline_module, "build_website_runner", lambda **_k: ((lambda *_a: None), None)
+    )
+    monkeypatch.setattr(
+        run_pipeline_module,
+        "run_pipeline",
+        lambda config, **_r: __import__(
+            "model_project_constructor.orchestrator.pipeline", fromlist=["PipelineResult"]
+        ).PipelineResult(run_id=config.run_id, status="COMPLETE"),
+    )
+    monkeypatch.setenv("MPC_NAMESPACE", "acme")
+    args = ("--demo", "--live", "--host", "github", "--run-id", "g", "--checkpoint-dir", "cp")
+    assert _main(run_pipeline_module, monkeypatch, *args) == 0
+    capsys.readouterr()
+
+    monkeypatch.setenv("MPC_HOST", "gitlab")
+    assert _main(run_pipeline_module, monkeypatch, "--resume", "g", "--checkpoint-dir", "cp") == 2
+    assert "disagrees with MPC_HOST=gitlab" in capsys.readouterr().err
+
+
+def test_a_scripted_interview_is_held_to_its_script_path(
+    run_pipeline_module, built, monkeypatch, capsys, tmp_path
+):
+    (tmp_path / "script.yaml").write_text("stakeholder_id: s\n", encoding="utf-8")
+    (tmp_path / "other.yaml").write_text("stakeholder_id: s\n", encoding="utf-8")
+    _crash_after_intake(
+        run_pipeline_module,
+        monkeypatch,
+        built,
+        "--llm",
+        "both",
+        "--intake-fixture",
+        "script.yaml",
+        "--run-id",
+        "s",
+        "--checkpoint-dir",
+        "cp",
+    )
+    capsys.readouterr()
+
+    assert (
+        _main(
+            run_pipeline_module,
+            monkeypatch,
+            "--resume",
+            "s",
+            "--intake-fixture",
+            "other.yaml",
+            "--checkpoint-dir",
+            "cp",
+        )
+        == 2
+    )
+    assert "--intake-fixture is '" in capsys.readouterr().err
+
+    # The data stage is what runs again: the script is not read, so an edit to it is no reason
+    # to refuse (only the stage that reads a file has its content checked).
+    (tmp_path / "script.yaml").write_text("stakeholder_id: edited\n", encoding="utf-8")
+    assert (
+        _main(
+            run_pipeline_module,
+            monkeypatch,
+            "--resume",
+            "s",
+            "--intake-fixture",
+            "script.yaml",
+            "--checkpoint-dir",
+            "cp",
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "DEMONSTRATION" not in out
+    assert f"--model {run_pipeline_module.PILOT_DEFAULT_MODEL}" in out
+    assert len(built["intake"]) == 1
+
+
+def test_a_curated_inventory_is_checked_when_the_adapter_reads_it_again(
+    run_pipeline_module, built, monkeypatch, capsys, tmp_path
+):
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "sample_curated_inventory.json"
+    inventory = tmp_path / "inv.json"
+    inventory.write_bytes(fixture.read_bytes())
+    built["state"]["intake_crash"] = True
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_pipeline.py",
+            "--demo",
+            "--curated-inventory",
+            "inv.json",
+            "--run-id",
+            "c",
+            "--checkpoint-dir",
+            "cp",
+        ],
+    )
+    with pytest.raises(_Crash):
+        run_pipeline_module.main()
+    built["state"]["intake_crash"] = False
+    capsys.readouterr()
+
+    inventory.write_bytes(fixture.read_bytes() + b"\n")
+    assert _main(run_pipeline_module, monkeypatch, "--resume", "c", "--checkpoint-dir", "cp") == 2
+    assert "--curated-inventory: " in capsys.readouterr().err
+
+    inventory.write_bytes(fixture.read_bytes())
+    assert _main(run_pipeline_module, monkeypatch, "--resume", "c", "--checkpoint-dir", "cp") == 0
+    assert f"--curated-inventory {inventory.resolve()}" in capsys.readouterr().out
+
+
+def test_what_is_used_only_by_a_stage_is_not_asked_for_when_that_stage_is_loaded(
+    run_pipeline_module, built, monkeypatch, capsys, tmp_path
+):
+    """The model settings, a withheld database and a blank variable, at a website-only resume."""
+    monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    url = f"postgresql://reader:{SECRET}@db.internal/claims"
+    _finish_then_reopen_website(
+        run_pipeline_module,
+        monkeypatch,
+        tmp_path / "cp",
+        "w",
+        "--demo",
+        "--llm",
+        "data",
+        "--provider",
+        "bedrock",
+        "--db-url",
+        url,
+    )
+    capsys.readouterr()
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setenv("MPC_NAMESPACE", "  ")
+
+    assert _main(run_pipeline_module, monkeypatch, "--resume", "w", "--checkpoint-dir", "cp") == 0
+    assert len(built["data"]) == 1
+
+
+def test_a_run_made_before_choices_were_kept_is_refused_by_what_it_holds(
+    run_pipeline_module, built, monkeypatch, capsys, tmp_path
+):
+    """A real interview beside the example's data; and --demo where nothing is the example."""
+    (tmp_path / "script.yaml").write_text("stakeholder_id: s\n", encoding="utf-8")
+    built["state"]["intake"] = run_pipeline_module.load_intake_fixture().model_copy(
+        update={"business_problem": "A problem a stakeholder described."}
+    )
+    mixed = ("--llm", "both", "--intake-fixture", "script.yaml")
+    _finish_then_reopen_website(run_pipeline_module, monkeypatch, tmp_path / "cp", "m", *mixed)
+    (tmp_path / "cp" / "m" / "run.choices.json").unlink()
+    capsys.readouterr()
+    assert (
+        _main(run_pipeline_module, monkeypatch, "--resume", "m", "--demo", "--checkpoint-dir", "cp")
+        == 2
+    )
+    assert "holds a real interview" in capsys.readouterr().err
+
+    _crash_after_intake(
+        run_pipeline_module, monkeypatch, built, *mixed, "--run-id", "r", "--checkpoint-dir", "cp"
+    )
+    (tmp_path / "cp" / "r" / "run.choices.json").unlink()
+    capsys.readouterr()
+    assert (
+        _main(
+            run_pipeline_module,
+            monkeypatch,
+            "--resume",
+            "r",
+            "--demo",
+            "--llm",
+            "data",
+            "--checkpoint-dir",
+            "cp",
+        )
+        == 2
+    )
+    assert "nothing in this run is the built-in example" in capsys.readouterr().err
+
+
+def test_a_run_whose_runners_cannot_be_built_leaves_no_folder(
+    run_pipeline_module, monkeypatch, tmp_path
+):
+    """The choices are saved after the runners are built, so a retry is not 'already exists'."""
+    from model_project_constructor.orchestrator.config import ConfigError
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_pipeline.py",
+            "--demo",
+            "--live",
+            "--host",
+            "gitlab",
+            "--run-id",
+            "nobuild",
+            "--checkpoint-dir",
+            "cp",
+        ],
+    )
+    with pytest.raises(ConfigError, match="GITLAB_TOKEN"):
+        run_pipeline_module.main()
+    assert not (tmp_path / "cp" / "nobuild").exists()
+
+
+def test_a_run_started_elsewhere_meanwhile_is_reported_not_overwritten(
+    run_pipeline_module, monkeypatch, capsys, tmp_path
+):
+    def _taken(*_args, **_kwargs):
+        raise FileExistsError
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run_pipeline_module.CheckpointStore, "save_choices", _taken)
+    assert (
+        _main(run_pipeline_module, monkeypatch, "--demo", "--run-id", "x", "--checkpoint-dir", "cp")
+        == 2
+    )
+    assert "started by something else" in capsys.readouterr().err
+
+
+def test_the_banner_marks_a_demonstration_and_lists_what_a_resume_reused(
+    run_pipeline_module, built, monkeypatch, capsys, tmp_path
+):
+    monkeypatch.setenv("MPC_HOST_URL", "https://gitlab.corp")
+    _crash_after_intake(
+        run_pipeline_module,
+        monkeypatch,
+        built,
+        "--demo",
+        "--llm",
+        "data",
+        "--model",
+        "m1",
+        "--run-id",
+        "b",
+        "--checkpoint-dir",
+        "cp",
+    )
+    assert (
+        "DEMONSTRATION: the built-in example interview, not a real one" in capsys.readouterr().out
+    )
+    monkeypatch.delenv("MPC_HOST_URL")
+
+    assert _main(run_pipeline_module, monkeypatch, "--resume", "b", "--checkpoint-dir", "cp") == 0
+    out = capsys.readouterr().out
+    assert "    --model m1\n" in out and "    MPC_HOST_URL=https://gitlab.corp\n" in out

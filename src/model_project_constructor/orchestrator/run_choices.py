@@ -12,12 +12,15 @@ This module is the record and the pieces that need care; the script does the mer
 rules hold throughout:
 
 - **No secret is ever saved.** A database address is kept as its parts: driver, user name, host,
-  port, database and the *names* of its query parameters. Rendering it with the password masked is
-  not enough, because SQLAlchemy masks only the password between ``:`` and ``@``. A password
-  written in the query string (``?password=``, ``?token=``, an ``odbc_connect`` payload) would be
-  saved as typed, and a password holding an unencoded ``@`` leaves its tail in the host. Both were
-  measured. When anything was left out, a restart that needs the database must be given the address
-  again, and it is compared part by part.
+  port and database, and its query string only as a salted scrypt digest. Rendering it with the
+  password masked is not enough, because SQLAlchemy masks only the password between ``:`` and
+  ``@``. A password written in the query string (``?password=``, ``?token=``, an ``odbc_connect``
+  payload) would be saved as typed, and a password holding an unencoded ``@`` leaves its tail in
+  the host. Both were measured. The query cannot be kept even as parameter names: an unencoded
+  ``&`` in a value turns the rest of the value into a name. The digest is still compared, because
+  the query can name the server (``?host=``, an ``odbc_connect`` payload). When anything was left
+  out, a restart that needs the database must be given the address again, and it is compared
+  part by part.
 - **A file is its absolute path and its content.** A relative path names another file from another
   folder, and an edited file is a different choice under the same name.
 - **What the model library reads by itself is compared, never reused.** The Anthropic client takes
@@ -33,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
@@ -109,12 +113,30 @@ def file_choice(raw: str | os.PathLike[str], *, cwd: Path | None = None) -> File
 # --------------------------------------------------------------------------- databases ---------
 
 
+#: The cost of the query digest (scrypt's ``n``): about 40 ms and 16 MiB a call, so a guess at a
+#: password written in the query string costs the same.
+_SCRYPT_N = 2**14
+
+
+def _query_check(query: Mapping[str, str | tuple[str, ...]], salt: bytes) -> str:
+    """``scrypt$<salt>$<digest>`` over the query's names and values, in a fixed order."""
+
+    pairs = [
+        [key, query[key] if isinstance(query[key], str) else list(query[key])]
+        for key in sorted(query)
+    ]
+    text = json.dumps(pairs).encode("utf-8")
+    digest = hashlib.scrypt(text, salt=salt, n=_SCRYPT_N, r=8, p=1, dklen=32)
+    return f"scrypt${salt.hex()}${digest.hex()}"
+
+
 class DatabaseChoice(_Record):
     """Where the data agent's database is, without anything that would let someone else in.
 
-    ``withheld`` is true when a password or a query value was left out: a restart that runs the
+    ``withheld`` is true when a password or a query string was left out: a restart that runs the
     data stage must then be given ``--db-url`` again. Otherwise ``url`` holds the whole address
-    (a SQLite file made absolute), and a restart may reuse it.
+    (a SQLite file made absolute), and a restart may reuse it. ``query_check`` stands for the
+    query string (names and values) without holding it; ``None`` when there is none.
     """
 
     drivername: str
@@ -122,12 +144,24 @@ class DatabaseChoice(_Record):
     host: str | None
     port: int | None
     database: str | None
-    query_keys: list[str]
+    query_check: str | None
     withheld: bool
     url: str | None
 
+    @property
+    def salt(self) -> bytes | None:
+        """The salt of ``query_check``: an address given again is digested with it to compare."""
+
+        if self.query_check is None:
+            return None
+        return bytes.fromhex(self.query_check.split("$")[1])
+
     def same_place(self, other: DatabaseChoice) -> bool:
-        """Whether ``other`` names the same database the same way, whatever its secrets."""
+        """Whether ``other`` names the same database the same way, whatever its password.
+
+        ``other`` must be made with this choice's :attr:`salt` (``database_choice(..., salt=)``),
+        or two equal query strings compare as different.
+        """
 
         return self._place() == other._place()
 
@@ -138,60 +172,80 @@ class DatabaseChoice(_Record):
             self.host,
             self.port,
             self.database,
-            self.query_keys,
+            self.query_check,
         )
 
     def describe(self) -> str:
-        """The address for a banner or a message: no password, and no query value."""
+        """The address for a banner or a message: no password, and nothing of the query string."""
 
         user = f"{self.username}@" if self.username else ""
         port = f":{self.port}" if self.port is not None else ""
         text = f"{self.drivername}://{user}{self.host or ''}{port}/{self.database or ''}"
-        if self.query_keys:
-            text += "?" + "&".join(f"{key}=…" for key in self.query_keys)
+        if self.query_check is not None:
+            text += "?…"
         if self.withheld:
-            text += " (password and query values not saved)"
+            text += " (password and query string not saved)"
         return text
 
 
-def database_choice(url: str, *, cwd: Path | None = None) -> DatabaseChoice:
+def _authority_has_two_ats(url: str) -> bool:
+    """Whether the part between ``://`` and the next ``/`` holds more than one ``@``.
+
+    A password with an unencoded ``@`` followed by ``?k=v`` passes the data agent's check, and
+    SQLAlchemy then reads the password's tail as the host and a query parameter (measured).
+    """
+
+    _, sep, rest = url.partition("://")
+    return bool(sep) and rest.split("/", 1)[0].count("@") > 1
+
+
+def database_choice(
+    url: str, *, cwd: Path | None = None, salt: bytes | None = None
+) -> DatabaseChoice:
     """Record the database ``url`` names, or refuse an address that cannot be read reliably.
 
-    An address SQLAlchemy would split in the wrong place is refused rather than saved: one with an
-    unencoded ``@`` or ``:`` in a user name or password, or an unexpanded ``$VARIABLE``. The data
-    agent's own reading decides which those are, and its masking is what the message shows.
+    Refused rather than saved: an address with an unencoded ``@`` in its user name or password
+    (the data agent's own reading, and a second ``@`` before the path), and one SQLAlchemy cannot
+    read (an unexpanded ``$VARIABLE`` in the port, for example). Not every wrong split can be
+    seen: an unencoded ``:`` in a user name is read as the start of the password. The message
+    never repeats the address. ``salt`` is the saved choice's, when an address given again is to
+    be compared with it.
     """
 
     import sqlalchemy as sa
-    from model_project_constructor_data_agent.db import _untrusted_userinfo, redact_db_url
+    from model_project_constructor_data_agent.db import _untrusted_userinfo
 
-    if _untrusted_userinfo(url) is not None:
+    if _untrusted_userinfo(url) is not None or _authority_has_two_ats(url):
         raise ChoiceError(
-            f"--db-url {redact_db_url(url)!r} cannot be read reliably: write an @ or a : that is "
-            f"part of a user name or password as %40 or %3A, and expand any $VARIABLE first."
+            "--db-url cannot be read reliably: write an @ or a : that is part of a user name or "
+            "password as %40 or %3A, and expand any $VARIABLE first. (The address is not shown, "
+            "because it may hold a password.)"
         )
     try:
         parsed = sa.make_url(url)
     except Exception:
         raise ChoiceError(
-            f"--db-url {redact_db_url(url)!r}: SQLAlchemy cannot read this as a database "
-            f"address (the form is dialect+driver://user:password@host:port/database)."
+            "--db-url: SQLAlchemy cannot read this as a database address (the form is "
+            "dialect+driver://user:password@host:port/database). (The address is not shown, "
+            "because it may hold a password.)"
         ) from None
     database = parsed.database
     if parsed.get_backend_name() == "sqlite" and database and database != ":memory:":
-        path = Path(database).expanduser()
+        # As SQLAlchemy opens it: from the current folder, and a ``~`` is a folder named ``~``.
+        path = Path(database)
         if not path.is_absolute():
             path = (cwd if cwd is not None else Path.cwd()) / path
         database = os.path.normpath(path)
         parsed = parsed.set(database=database)
-    withheld = parsed.password is not None or bool(parsed.query)
+    query = parsed.query
+    withheld = parsed.password is not None or bool(query)
     return DatabaseChoice(
         drivername=parsed.drivername,
         username=parsed.username,
         host=parsed.host,
         port=parsed.port,
         database=database,
-        query_keys=sorted(parsed.query),
+        query_check=(None if not query else _query_check(query, salt or secrets.token_bytes(16))),
         withheld=withheld,
         url=None if withheld else parsed.render_as_string(hide_password=False),
     )
@@ -200,8 +254,17 @@ def database_choice(url: str, *, cwd: Path | None = None) -> DatabaseChoice:
 # --------------------------------------------------------------------------- model endpoints ---
 
 
+#: What a model-endpoint address that is not a plain http(s) address is recorded and shown as.
+UNREADABLE_ADDRESS = "(an address that cannot be read)"
+
+
 def _address_only(url: str | None) -> str | None:
-    """``url`` without a user name, password, query or fragment; ``None`` when blank."""
+    """``url``'s scheme, host, port and path; ``None`` when blank.
+
+    A user name, password, query or fragment is left out, so a change in one of them is not seen.
+    Anything that is not an http(s) address with a host, or that has an ``@`` in its path (a
+    credential written without ``//``), is :data:`UNREADABLE_ADDRESS`: nothing of it is kept.
+    """
 
     if url is None or not url.strip():
         return None
@@ -210,7 +273,9 @@ def _address_only(url: str | None) -> str | None:
         host = parts.hostname or ""
         port = f":{parts.port}" if parts.port is not None else ""
     except ValueError:
-        return "(an address that cannot be read)"
+        return UNREADABLE_ADDRESS
+    if parts.scheme not in ("http", "https") or not host or "@" in parts.path:
+        return UNREADABLE_ADDRESS
     if ":" in host:
         host = f"[{host}]"
     return urlunsplit((parts.scheme, host + port, parts.path, "", ""))
@@ -281,9 +346,16 @@ def checked_host_url(url: str) -> str:
     try:
         parts = urlsplit(text)
         has_userinfo = parts.username is not None or parts.password is not None
+        host = parts.hostname
     except ValueError:
         raise ChoiceError("MPC_HOST_URL cannot be read as an address.") from None
-    if has_userinfo or parts.query or parts.fragment:
+    if parts.scheme not in ("http", "https") or not host:
+        raise ChoiceError(
+            "MPC_HOST_URL must be an http or https address with a host, such as "
+            "https://gitlab.example.com. (The value is not shown, because it may hold a "
+            "credential.)"
+        )
+    if has_userinfo or "@" in text or parts.query or parts.fragment:
         raise ChoiceError(
             "MPC_HOST_URL must be an address only, with no user name, password, query or "
             "fragment: the host's token belongs in GITLAB_TOKEN or GITHUB_TOKEN. (The value is "
@@ -351,6 +423,7 @@ def parse_choices(text: str) -> RunChoices:
 
 __all__ = [
     "FORMAT_VERSION",
+    "UNREADABLE_ADDRESS",
     "ChoiceError",
     "DatabaseChoice",
     "FileChoice",
