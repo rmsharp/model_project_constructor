@@ -336,7 +336,7 @@ def test_main_follows_mpc_host_when_no_host_flag_is_given(
     with pytest.raises(_Stop):
         run_pipeline_module.main()
 
-    assert runner_calls == [{"host": "github", "live": True}]
+    assert runner_calls == [{"host": "github", "live": True, "host_url": "https://api.github.com"}]
     out = capsys.readouterr().out
     assert "Host: github" in out
     # The repository target is built from the same host, not from the flag alone.
@@ -353,7 +353,7 @@ def test_main_follows_the_flag_when_mpc_host_is_unset(
     with pytest.raises(_Stop):
         run_pipeline_module.main()
 
-    assert runner_calls == [{"host": "github", "live": True}]
+    assert runner_calls == [{"host": "github", "live": True, "host_url": "https://api.github.com"}]
     assert "Host: github" in capsys.readouterr().out
 
 
@@ -419,8 +419,8 @@ def test_main_keeps_the_preview_name_for_a_dry_run_and_the_default_group_for_git
         run_pipeline_module.main()
     assert "Target: data-science/model-drafts on https://gitlab.com" in capsys.readouterr().out
     assert runner_calls == [
-        {"host": "github", "live": False},
-        {"host": "gitlab", "live": True},
+        {"host": "github", "live": False, "host_url": "https://api.github.com"},
+        {"host": "gitlab", "live": True, "host_url": "https://gitlab.com"},
     ]
 
 
@@ -443,7 +443,7 @@ def test_main_defaults_to_gitlab_when_neither_is_given(
     with pytest.raises(_Stop):
         run_pipeline_module.main()
 
-    assert runner_calls == [{"host": "gitlab", "live": False}]
+    assert runner_calls == [{"host": "gitlab", "live": False, "host_url": "https://gitlab.com"}]
     out = capsys.readouterr().out
     assert "Host: gitlab" in out
     assert "Target: data-science/model-drafts on https://gitlab.com" in out
@@ -459,7 +459,7 @@ def test_main_lets_a_dry_run_name_a_host_the_variable_does_not(
     with pytest.raises(_Stop):
         run_pipeline_module.main()
 
-    assert runner_calls == [{"host": "github", "live": False}]
+    assert runner_calls == [{"host": "github", "live": False, "host_url": "https://api.github.com"}]
     assert "Target: my-org on https://api.github.com" in capsys.readouterr().out
 
 
@@ -534,3 +534,91 @@ def test_the_script_refuses_a_live_mismatch_and_prints_neither_token(tmp_path):
     assert "Traceback" not in shown
     assert GITLAB_SECRET not in shown and GITHUB_SECRET not in shown
     assert not (tmp_path / "checkpoints").exists()
+
+
+# ---------------------------------------------------------------------------
+# The address and the owner are resolved once, and both builders get the same ones (Session 330)
+# ---------------------------------------------------------------------------
+
+
+def test_the_host_address_and_owner_have_one_reading(run_pipeline_module):
+    url, ns = run_pipeline_module.resolve_host_url, run_pipeline_module.resolve_namespace
+    assert url("gitlab", {}) == "https://gitlab.com"
+    assert url("github", {"MPC_HOST_URL": "  "}) == "https://api.github.com"
+    assert url("gitlab", {"MPC_HOST_URL": " https://gitlab.corp/api/v4 "}) == (
+        "https://gitlab.corp/api/v4"
+    )
+    assert ns("gitlab", {}) == "data-science/model-drafts"
+    assert ns("gitlab", {"MPC_NAMESPACE": " "}) == "data-science/model-drafts"
+    assert ns("github", {}) == "my-org"
+    assert ns("github", {"MPC_NAMESPACE": " acme "}) == "acme"
+    with pytest.raises(ConfigError, match="not a URL"):
+        ns("gitlab", {"MPC_NAMESPACE": "https://gitlab.com/acme"})
+
+
+def test_main_builds_the_adapter_for_the_address_it_shows(
+    run_pipeline_module, adapters, monkeypatch, capsys, tmp_path
+):
+    """The target that is shown and saved, and the address the adapter calls, are one value."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITLAB_TOKEN", GITLAB_SECRET)
+    monkeypatch.setenv("MPC_HOST_URL", "https://gitlab.corp/api/v4")
+    monkeypatch.setattr(run_pipeline_module, "run_pipeline", _stop_at_run)
+    _argv(monkeypatch, "--demo", "--live", "--host", "gitlab")
+
+    with pytest.raises(_Stop):
+        run_pipeline_module.main()
+
+    assert "Target: data-science/model-drafts on https://gitlab.corp/api/v4" in (
+        capsys.readouterr().out
+    )
+    assert adapters["gitlab"] == [
+        {"private_token": GITLAB_SECRET, "host_url": "https://gitlab.corp/api/v4"}
+    ]
+
+
+def _stop_at_run(*_args, **_kwargs):
+    raise _Stop
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        f"https://oauth2:{GITLAB_SECRET}@gitlab.corp/api/v4",
+        f"https://gitlab.corp?t={GITLAB_SECRET}",
+    ],
+    ids=["userinfo", "query"],
+)
+def test_main_refuses_a_host_address_carrying_a_token_and_never_prints_it(
+    run_pipeline_module, runner_calls, monkeypatch, capsys, tmp_path, address
+):
+    monkeypatch.setenv("MPC_HOST_URL", address)
+    cp = str(tmp_path / "cp")
+    _argv(monkeypatch, "--demo", "--host", "gitlab", "--checkpoint-dir", cp)
+
+    with pytest.raises(SystemExit) as excinfo:
+        run_pipeline_module.main()
+
+    assert excinfo.value.code == 2
+    shown = capsys.readouterr()
+    assert "MPC_HOST_URL" in shown.err
+    assert GITLAB_SECRET not in shown.out + shown.err
+    assert runner_calls == []
+    assert not (tmp_path / "cp").exists()
+
+
+def test_main_refuses_a_namespace_url_as_a_usage_error_before_the_banner(
+    run_pipeline_module, runner_calls, monkeypatch, capsys
+):
+    """It used to pass the banner and end in a ``ConfigError`` traceback at the target step."""
+    monkeypatch.setenv("MPC_NAMESPACE", "https://gitlab.com/acme")
+    _argv(monkeypatch, "--demo", "--host", "gitlab")
+
+    with pytest.raises(SystemExit) as excinfo:
+        run_pipeline_module.main()
+
+    assert excinfo.value.code == 2
+    shown = capsys.readouterr()
+    assert "not a URL" in shown.err
+    assert "Model Project Constructor" not in shown.out
+    assert runner_calls == []

@@ -109,6 +109,7 @@ from model_project_constructor.orchestrator.config import (  # noqa: E402
     validate_namespace,
 )
 from model_project_constructor.orchestrator.logging import _class_name  # noqa: E402
+from model_project_constructor.orchestrator.run_choices import checked_host_url  # noqa: E402
 from model_project_constructor.schemas.v1.data import DataReport  # noqa: E402
 from model_project_constructor.schemas.v1.intake import IntakeReport  # noqa: E402
 from model_project_constructor.schemas.v1.repo import RepoTarget  # noqa: E402
@@ -147,6 +148,11 @@ def load_data_fixture() -> DataReport:
 #: belongs to a person and not an organisation used to create the project in the token owner's
 #: personal account and report success (readiness audit of 2026-12-04, finding R2).
 GITHUB_PREVIEW_NAMESPACE = "my-org"
+
+#: The GitLab group a run creates its project in when ``MPC_NAMESPACE`` is unset. The per-host
+#: default namespace is deployment policy, not host wiring (O3 plan §11), so it is not in
+#: ``REPO_PLATFORMS``; on GitLab a group that does not exist is a 404, and nothing is created.
+GITLAB_DEFAULT_NAMESPACE = "data-science/model-drafts"
 
 
 def default_checkpoint_dir(env: Mapping[str, str] | None = None) -> Path:
@@ -193,20 +199,38 @@ def require_namespace_for_live_run(
     )
 
 
-def build_repo_target(host: str) -> RepoTarget:
-    """Build a RepoTarget appropriate for the selected host."""
-    host_url = os.environ.get("MPC_HOST_URL", REPO_PLATFORMS[host].default_api_url)
-    # The per-host default *namespace* is deployment policy, not host wiring, so
-    # the branch stays (O3 plan §11); only the host_url default is single-sourced.
-    if host == "github":
-        namespace = validate_namespace(
-            os.environ.get("MPC_NAMESPACE", GITHUB_PREVIEW_NAMESPACE)
-        )
-    else:
-        namespace = validate_namespace(
-            os.environ.get("MPC_NAMESPACE", "data-science/model-drafts")
-        )
+def resolve_host_url(host: str, env: Mapping[str, str] | None = None) -> str:
+    """The address of ``host``'s API this run calls: ``MPC_HOST_URL``, else the host's public one.
 
+    Read once in ``main()`` and handed to both :func:`build_repo_target` (what is shown and saved)
+    and :func:`build_website_runner` (what the adapter calls). Until Session 330 each read the
+    environment for itself, so nothing held the two to one value. A blank value counts as unset,
+    and an address carrying a user name, password, query or fragment is refused
+    (:func:`~model_project_constructor.orchestrator.run_choices.checked_host_url`): a token there
+    would be printed and saved. Raises :class:`ConfigError`.
+    """
+    source = os.environ if env is None else env
+    raw = source.get("MPC_HOST_URL", "")
+    return checked_host_url(raw) if raw.strip() else REPO_PLATFORMS[host].default_api_url
+
+
+def resolve_namespace(host: str, env: Mapping[str, str] | None = None) -> str:
+    """The group or organisation this run's project is created in: ``MPC_NAMESPACE``, else the
+    host's default (:data:`GITLAB_DEFAULT_NAMESPACE`, or GitHub's preview name, which a live run
+    never reaches: :func:`require_namespace_for_live_run`).
+
+    A blank value counts as unset, as it does in ``OrchestratorSettings`` and in the GitHub check;
+    until Session 330 this one place used it as the name. Raises :class:`ConfigError` for a URL.
+    """
+    source = os.environ if env is None else env
+    raw = source.get("MPC_NAMESPACE", "").strip()
+    if raw:
+        return validate_namespace(raw)
+    return GITHUB_PREVIEW_NAMESPACE if host == "github" else GITLAB_DEFAULT_NAMESPACE
+
+
+def build_repo_target(host: str, *, host_url: str, namespace: str) -> RepoTarget:
+    """Build a RepoTarget for ``host`` from the address and owner resolved for this run."""
     return RepoTarget(
         host_url=host_url,
         namespace=namespace,
@@ -431,11 +455,13 @@ def resolve_host(
     return flag
 
 
-def build_website_runner(*, host: str, live: bool):
+def build_website_runner(*, host: str, live: bool, host_url: str | None = None):
     """Return a WebsiteRunner callable.
 
     In fake mode, uses FakeRepoClient (in-memory, no credentials).
-    In live mode, constructs the real adapter for ``host`` with ``host``'s token.
+    In live mode, constructs the real adapter for ``host`` with ``host``'s token, calling
+    ``host_url`` (``main()`` passes the one it resolved; ``None`` reads it as
+    :func:`resolve_host_url` does).
     """
     ci_platform = host
     ci_host_config = build_ci_host_config()
@@ -450,10 +476,13 @@ def build_website_runner(*, host: str, live: bool):
     # Live mode: build the real adapter. The settings are read FOR ``host``, not for
     # whatever ``MPC_HOST`` says: the token is chosen by ``settings.host`` and the adapter
     # by ``host``, and two different hosts there send one host's token to the other.
-    settings = OrchestratorSettings.from_env({**os.environ, "MPC_HOST": host})
+    if host_url is None:
+        host_url = resolve_host_url(host)
+    settings = OrchestratorSettings.from_env(
+        {**os.environ, "MPC_HOST": host, "MPC_HOST_URL": host_url}
+    )
     token = settings.require_host_token()
 
-    host_url = os.environ.get("MPC_HOST_URL", REPO_PLATFORMS[host].default_api_url)
     # The registry decides which adapter to build (its factory lazy-imports the
     # SDK). ``host`` came from argparse ``choices=sorted(REPO_PLATFORMS)``, so the
     # lookup cannot miss; an unknown host fails loud (KeyError) rather than
@@ -705,6 +734,8 @@ def main() -> None:
     try:
         args.host = resolve_host(args.host, live=args.live)
         require_namespace_for_live_run(args.host, live=args.live)
+        host_url = resolve_host_url(args.host)
+        namespace = resolve_namespace(args.host)
     except ConfigError as exc:
         parser.error(str(exc))
 
@@ -758,7 +789,7 @@ def main() -> None:
 
     # --- Build config ---
     print("[2/5] Building pipeline config...")
-    repo_target = build_repo_target(args.host)
+    repo_target = build_repo_target(args.host, host_url=host_url, namespace=namespace)
     config = PipelineConfig(
         run_id=args.run_id,
         repo_target=repo_target,
@@ -773,7 +804,9 @@ def main() -> None:
     # --- Build runners ---
     print("[3/5] Wiring runners...")
     website_runner, fake_client = build_website_runner(
-        host=args.host, live=args.live,
+        host=args.host,
+        live=args.live,
+        host_url=host_url,
     )
     metrics = MetricsRegistry()
 

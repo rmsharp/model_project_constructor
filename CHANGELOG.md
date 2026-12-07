@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — a run's host address and owner are read once, and the address carries no token (audit B2, slice 5)
+- **Change:** `scripts/run_pipeline.py`: `resolve_host_url` and `resolve_namespace` read `MPC_HOST_URL` and `MPC_NAMESPACE` once, in `main()`, before anything is built, and the same values go to `build_repo_target` (what is shown and saved) and `build_website_runner` (what the adapter calls); until now each read the environment for itself, so nothing held them to one value, which a resumed run's saved values will need. A blank value counts as unset everywhere. `MPC_HOST_URL` carrying a user name, password, query or fragment is a usage error that does not print it, and a URL as `MPC_NAMESPACE` is a usage error before the banner instead of a traceback after it. `tests/scripts/test_run_pipeline_host.py`: 5 new tests (6 cases); the five recorded `build_website_runner` calls now carry `host_url`.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** `tests/scripts/` and `tests/orchestrator/test_host_registry_extensibility.py` pass; ruff clean; no new format findings.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — the website end-to-end tests that run the example say --demo (audit B2, slice 4b)
 - **Change:** `--demo` added to the one script invocation in each of `tests/agents/website/test_github_first_commit.py`, `test_github_owner.py`, `test_host_failure_end_to_end.py` and `test_host_success_end_to_end.py`. No behaviour changed: `--demo` still has no effect.
 - **Commit/PR:** this commit
