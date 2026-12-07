@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — BACKLOG: the wiki lines the restart fix made wrong, counted, and the closed `--run-id` point out of the index (audit B2 review)
+- **Change:** Review findings 13 and 14. The website-crash index row still listed the repeated `--run-id` (closed this session) and named it an operator call; it now says it is closed. The restart-fix item named `Getting-Started.md:89`, which is accepted, and missed four lines; its index row said six pages. Measured with `git grep` over `docs/wiki/`: three pages, seven lines (`Getting-Started.md` :51 :79, `Worked-Examples.md` :112 :298 :301, `Monitoring-and-Operations.md` :53 :55). Added point 6: an unencoded `:` in a `--db-url` user name splits the address unrefused (documented in the tutorial; not fixable from the address alone).
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** `tests/test_read_budget.py` and `tests/test_session_notes_census.py` 79 passed. The body after the index is 208,704 B: 27 B under the 208,731 B at which mutant M06 would reach the refusal ceiling.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — the guides say what the restart fix and its review actually do (audit B2 review)
 - **Change:** The review's documentation findings. `OPERATIONS.md`: §2 says the query string is kept only as a salted digest (not parameter names); §4.4 says `--intake-fixture` is refused, not ignored, without `--llm both`; the §5.1 table says a different query string counts as another database and that a model address is compared by scheme, host, port and path only. `docs/tutorial.md`: `--llm` has no default (`--demo` alone means `none`); 6d says which wrong splits the script can and cannot see, and that it does not repeat a refused address; Step 7 says the same of the model addresses and that a complete run exits 0 (it said non-zero, pre-existing); the Step 3 sample lists 40 files, as a run does; `MPC_HOST_URL` and `MPC_NAMESPACE` with an `@` are refused unprinted. `TROUBLESHOOTING.md`: the adoption row quotes the message the script prints, and two rows are added (a database whose query string differs; a host address or namespace holding a credential).
 - **Commit/PR:** this commit
