@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — the website end-to-end tests that run the example say --demo (audit B2, slice 4b)
+- **Change:** `--demo` added to the one script invocation in each of `tests/agents/website/test_github_first_commit.py`, `test_github_owner.py`, `test_host_failure_end_to_end.py` and `test_host_success_end_to_end.py`. No behaviour changed: `--demo` still has no effect.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** the four files (55 tests) pass; ruff clean.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — the script tests that run the example say --demo (audit B2, slice 4a)
 - **Change:** `--demo` added to every new run of the example in `tests/scripts/test_run_pipeline_host.py` (10 invocations), `test_run_pipeline_website_crash_resume.py` (its two argument lists), `test_run_pipeline_data_bad_reply.py` and `test_run_pipeline_data_error_text.py`. The GitHub crash-resume test now also asserts the refusal is the one for a saved FAILED result (`to retry the website stage`), since a resume will soon have other reasons to refuse. No behaviour changed: `--demo` still has no effect.
 - **Commit/PR:** this commit

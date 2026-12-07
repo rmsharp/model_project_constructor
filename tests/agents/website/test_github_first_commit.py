@@ -213,6 +213,7 @@ def test_the_pipeline_script_completes_a_live_github_run(tmp_path: Path) -> None
             [
                 sys.executable,
                 "scripts/run_pipeline.py",
+                "--demo",
                 "--live",
                 "--host",
                 "github",

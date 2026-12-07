@@ -89,6 +89,7 @@ def _script(
         [
             sys.executable,
             "scripts/run_pipeline.py",
+            "--demo",
             "--live",
             "--host",
             shipped.host,

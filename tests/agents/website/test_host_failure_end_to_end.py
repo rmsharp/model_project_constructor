@@ -170,6 +170,7 @@ def test_the_pipeline_script_prints_and_saves_none_of_it(
         [
             sys.executable,
             "scripts/run_pipeline.py",
+            "--demo",
             "--live",
             "--host",
             host,
