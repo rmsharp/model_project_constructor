@@ -82,11 +82,41 @@ updates rather than contradicts.
 ## ACTIVE TASK
 
 ### What Session 330 Did
-**Deliverable:** A restart keeps the run's choices and never fills in example data (clone-readiness audit, step 3: B2, F5). The operator chose the item at a picker and answered Q4 with the audit's suggestion: on restart reuse the saved choices and refuse any difference; the example data only when a demonstration is asked for by name. No push. (IN PROGRESS)
-**Started:** 2026-12-07
-**Status:** Session claimed. Work beginning.
-**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (read at the claim).
-**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+**Deliverable:** **A restart keeps the run's choices and never fills in example data (clone-readiness audit, step 3: B2, F5) — COMPLETE: 14 commits after the claim, none pushed; the full suite passes (10,903).** A run of `scripts/run_pipeline.py` saves its choices in `run.choices.json` (no secret in it) before it starts; `--resume` reuses each choice left out and refuses each one given differently, before anything is built or written; the example interview and data run only with `--demo` (Q4, answered at the picker with the audit's suggestion).
+**Started:** 2026-12-07 · **Completed:** 2026-12-07
+**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`. **Ledger:** `CHANGELOG: written` — every commit has its entry; this close-out's is the newest.
+#### What changed
+Claim `ba3df65`. **The record** `55fe5dc` (`CheckpointStore.save_choices`, written once and atomically; a new run refuses an existing folder) and `69f1bfe` (`orchestrator/run_choices.py`: `RunChoices`, files as path and SHA-256, the database as its parts, the model endpoint as the library reads it). **The script** `f8c810f` (`MPC_CHECKPOINT_DIR` honoured, `--demo`), `8d40ccf` (host address and owner read once; an address carrying a token refused unechoed), `f7e1013` (`settle_choices`/`merge_saved`: new run, resume, and adoption of a run made before, decided for a demonstration by its saved content); tests `bc53311`, `7ef5075` (every test running the example says `--demo`). **Docs** `a9f4b60`, `464941e`. **Review fixes** `22396ae` (three important: the query string kept as a salted scrypt digest and compared, so `?host=` cannot switch servers; a SQLite `~` saved as SQLAlchemy opens it; `MPC_HOST_URL` and model addresses without `//` no longer saved and printed with their token), `228a726` (`--run-id team/r1`; the atomic-write test), `6c7bd3b` (the database refusal, found by the real smoke run), `ac2d0c2` (guides), `d2cfe2c` (`BACKLOG.md`). This close-out: `SESSION_NOTES.md`, `HANDOFFS.md`, `PROJECT_LEARNINGS.md` #474 to #478, `CLAUDE.md`'s count line, `CHANGELOG.md`.
+#### Method and verification
+**Operator rulings:** the picker chose step 3 and answered Q4; the push question was answered "not yet". **Scouting** `wf_6bc75440-1be` (4 agents, 0.90 M tokens: test breakage, documents, the settings that route a run, an attack on the first design). **Review** `wf_7683bdef-9e6` (8 agents, 1.23 M: four lenses, each finding refuted or confirmed): 25 findings, 24 confirmed, 3 important; all 24 are fixed or documented and filed. 25 mutants of the fixes and of the rules the review found untested, all caught. **Full suite** 10,903 passed, 16 skipped, 6 xfailed (coverage gate holds); `ruff check` on every Python file the session changed and `mypy src` clean; both ledger guards pass. **Real runs** at $0 (no model key in the shell): `--demo --run-id team/r1` (exit 0, 40 files); `MPC_NAMESPACE` and `MPC_HOST_URL` holding a token refused unprinted; a `--llm data` run with `?host=` in its address, resumed with another host (exit 2, folder unchanged), with none (asks for it) and with the same (runs).
+**Not verified:** a run with a real model or a real host; Windows. **Left, filed** in `BACKLOG.md` ("What the restart fix left"): settings not saved (`MPC_CI_*`, audit step 18; OpenCode's routing; proxy and `PG*` variables); no checksum on saved steps; a blank `AWS_BEARER_TOKEN_BEDROCK`; the demo's project is unmarked (step 13); seven wiki lines on three pages now wrong; a `:` in a `--db-url` user name splits unrefused.
+
+### Session 329 Handoff Evaluation (by Session 330)
+
+**Score: 8/10.**
+- **+** Accurate where it spoke: step 3 needed Q4 and nothing else; B2 was untouched; gotcha (4), little room in `BACKLOG.md`, was true and bit twice (#478); the standing rules held.
+- **−** Its key file for step 3 (`scripts/run_pipeline.py:151`) was step 4's; nothing said that about 40 tests and the website end-to-end tests run the example with a bare command, which became two commits. Gotcha (3) (a live GitHub `--resume` needs `MPC_NAMESPACE`) no longer holds: the saved namespace is reused. **ROI: high.**
+
+### Session 330 Self-Assessment
+
+**Score: 7/10.**
+- **+** Oriented and waited; scouted the breakage before building; one slice per commit inside the five-file cap, each with its entry; mutants for every rule; had the whole change attacked and fixed all 24 confirmed findings; ran the real script down each refusal, which found a message the tests passed.
+- **−** (1) The first version saved query-parameter names and expanded `~`: two important defects and a token leak that my own design attack missed and #269 had warned of (#475, #476). (2) A message passed its tests and misled (#477). (3) I edited `BACKLOG.md` during a full run and chased six phantom failures (#478). (4) About 2.1 M agent tokens.
+- **Decay term:** `SESSION_NOTES.md` 150,753 B at the claim, about 156 KB with this record; no trim is due (fires above 196,608 B). `BACKLOG.md`'s body after the index is 208,704 B: **27 B** under the M06 ceiling (#478). `PROJECT_LEARNINGS.md` +5 rows.
+
+**What's next** (estimates unless derived).
+1. **The operator picks from the audit's order** (`audits/2026-12-04-clone-readiness-audit.md` §3; steps 0, 2, 3 and 4 are done). **Step 1, the `BACKLOG.md` cleanup, is now the precondition for filing anything**: 27 B of room below the index (needs Q24 and the rest of Q1). Then step 5, data checks (B5; Q3), and R4 to R7; R7 (a real GitHub run) still settles step 4.
+2. **The wiki**: seven lines on three pages now give refused commands or the old restart rules (`BACKLOG.md` "What the restart fix left", point 5). Editing `docs/wiki/` publishes on commit, so it waits for the operator.
+3. **Push:** GitHub is at `96bb656`; 39 commits are unpushed with this close-out, and an ordinary push publishes the audit report. The operator answered "not yet" this session.
+
+**Key files.** `scripts/run_pipeline.py:979` (`settle_choices`), `:855` (`merge_saved`), `:774` (`choices_from_flags`), `:737` (`check_demo`), `:831` (`database_conflict`), `:249` (`checked_namespace`); `src/model_project_constructor/orchestrator/run_choices.py:202` (`database_choice`), `:121` (`_query_check`), `:261` (`_address_only`), `:340` (`checked_host_url`), `:373` (`RunChoices`); `src/model_project_constructor/orchestrator/checkpoints.py:159` (`save_choices`); `tests/scripts/test_run_pipeline_choices.py`; `OPERATIONS.md:420` (§5.1, what is checked when); `BACKLOG.md:106`.
+
+**Gotchas.**
+1. **`BACKLOG.md` has 27 B of room below `## Open Items`**: measure before filing (#478), and remove equal text first. The index has about 2.3 KB.
+2. `run.choices.json` is format 1, and its `database` field changed within this session (`query_keys` became `query_check`); a choices file written by the commits before `22396ae` (local only, never pushed) is refused as having an unknown field.
+3. A run made before Session 330 is adopted only by giving its choices once; one whose interview did not finish cannot be adopted.
+4. `ruff check .` reports 612 findings, all in the synced `methodology/` scripts; lint the files you touch.
+5. Standing: never `git stash`; do not edit `docs/wiki/`; do not run the `WIKI_CLONE=` lines in `docs/planning/enterprise-migration.md`; absolute paths in Bash; gate a commit on the check's exit status (#468).
 
 ### What Session 329 Did
 **Deliverable:** **Real GitHub runs work, and cannot land in a personal account (clone-readiness audit, step 4: B3, R1, R2, R3) — COMPLETE: 12 commits after the claim, none pushed; the full suite passes (10,792); a run against a real GitHub (audit R7) is still unproven.** The empty repository is created with a first commit (B3), a live GitHub run names its owner and creates only in an organisation or the token owner's own account (R2), the generated CI runs on the host's default branch (R3), and the token permissions are written down (R1).

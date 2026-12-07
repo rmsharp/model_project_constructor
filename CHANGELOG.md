@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — close out: a restart keeps the run's choices, learnings #474 to #478
+- **Change:** Session 330's record in `SESSION_NOTES.md` (replacing the claim stub), its receipt in `HANDOFFS.md` (complete, self 7, predecessor 8), `PROJECT_LEARNINGS.md` #474 to #478 (`NamedTuple` in a script loaded by path; a part of an address that can carry identity and a secret is kept as a salted digest; normalise as the consumer reads; run the real program down a fixed refusal; `BACKLOG.md`'s room is its body, 208,731 B), and `CLAUDE.md`'s count line (478 learnings, Sessions 9–330).
+- **Non-commit actions:** two workflows after orientation, both read-only: scouting `wf_6bc75440-1be` (4 agents, 0.90 M tokens) and review `wf_7683bdef-9e6` (8 agents, 1.23 M). Real script runs at $0 in the scratchpad. Nothing pushed (the operator's answer: not yet).
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** full suite 10,903 passed, 16 skipped, 6 xfailed; ruff on the session's Python files and `mypy src` clean; `tests/test_read_budget.py` and `tests/test_session_notes_census.py` 79 passed, and a rehearsed next claim passes the read budget.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — BACKLOG: the wiki lines the restart fix made wrong, counted, and the closed `--run-id` point out of the index (audit B2 review)
 - **Change:** Review findings 13 and 14. The website-crash index row still listed the repeated `--run-id` (closed this session) and named it an operator call; it now says it is closed. The restart-fix item named `Getting-Started.md:89`, which is accepted, and missed four lines; its index row said six pages. Measured with `git grep` over `docs/wiki/`: three pages, seven lines (`Getting-Started.md` :51 :79, `Worked-Examples.md` :112 :298 :301, `Monitoring-and-Operations.md` :53 :55). Added point 6: an unencoded `:` in a `--db-url` user name splits the address unrefused (documented in the tutorial; not fixable from the address alone).
 - **Commit/PR:** this commit
