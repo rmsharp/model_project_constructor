@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — the record of a run's choices, with no secret in it (audit B2, slice 2)
+- **Change:** new `src/model_project_constructor/orchestrator/run_choices.py`: the `RunChoices` record (format 1, strict, unknown fields refused); a database address kept as its parts (driver, user, host, port, database, query-parameter names) because SQLAlchemy's masked rendering leaves a password written in the query string; an address SQLAlchemy would split in the wrong place refused by the data agent's own reading; a file kept as its absolute path and SHA-256; the settings the model libraries read by themselves (`ANTHROPIC_BASE_URL`; `AWS_REGION` or `AWS_DEFAULT_REGION`, `ANTHROPIC_BEDROCK_MANTLE_BASE_URL`, `AWS_PROFILE`) recorded for comparison; `MPC_HOST_URL` refused when it carries a user name, password, query or fragment; refusal messages that never echo a secret or a file value. `tests/orchestrator/test_run_choices.py`: 38 tests, 100% branch coverage of the module; 10 mutants in a restored copy, all caught.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** the orchestrator tests, the encoding and decoupling guards pass; ruff and mypy clean.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — the checkpoint store keeps a run's choices beside its steps (audit B2, slice 1)
 - **Change:** `src/model_project_constructor/orchestrator/checkpoints.py`: `save_choices`, `load_choices_text`, `has_choices` and `CHOICES_FILE_NAME` (`run.choices.json`). Written once, through a temporary name and a rename, so a killed write leaves the whole file or none; a new run refuses a directory that already exists, and a failed first write removes the directory it made. Neither `list_payload_types` nor `list_result_names` lists it. `tests/orchestrator/test_checkpoints.py`: 10 tests.
 - **Non-commit actions:** the scouting workflow `wf_6bc75440-1be` (4 agents, read-only: test breakage, documents, the settings that choose where a run sends data, and an attack on the first design). Nothing pushed.
