@@ -182,6 +182,13 @@ than trusting this sentence. Written by `methodology_trim.py` v1.8.0.
 <!-- Receipts go below, newest on top. Delete the seed-sentinel line above when you add the first one. -->
 
 ```handoff
+session: S330
+date: 2026-12-07
+status: pending
+active_task: A restart keeps the run's choices and never fills in example data (clone-readiness audit, step 3: B2, F5); Q4 answered with the audit's suggestion. Claimed; work beginning.
+```
+
+```handoff
 session: S329
 date: 2026-12-05
 status: complete

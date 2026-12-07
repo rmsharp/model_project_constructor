@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — claim: a restart keeps the run's choices and never fills in example data (in progress)
+- **Change:** `SESSION_NOTES.md` (the Session 330 claim stub), `HANDOFFS.md` (the S330 receipt, `status: pending`) and this entry.
+- **Non-commit actions:** orientation only, plain reads; the dashboard run regenerated its gitignored output. The operator chose audit step 3 at a picker, answered Q4 with the audit's suggestion (reuse the saved choices and refuse any difference; the example data only when a demonstration is asked for by name), and said not to push yet. Nothing pushed.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** both ledger guards run before this commit.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-05 · [ad hoc] S329 — close out: GitHub live runs, learnings #468 to #473
 - **Change:** `SESSION_NOTES.md` (the Session 329 record, the Session 328 handoff evaluation scored 9, the self-assessment scored 7, what is next), `HANDOFFS.md` (the S329 receipt finished), `PROJECT_LEARNINGS.md` (#468 to #473: gate a commit on exit status and run the whole directories; a value written for two readers needs two escapings; finding an account is not the right to create in it; a counting guard's exemption names the site; read a scouting run's verdicts before committing on its facts; quote an error string from the code that emits it), `CLAUDE.md` (count 473, Sessions 9 to 329).
 - **Non-commit actions:** the review `wf_a56c812b-82c` found 23 and confirmed 21 (an earlier entry in this file, `bd2e95a`'s, says 20 and 1: the counts there were read from a truncated output and are corrected here); the scouting run `wf_3474ced4-557` (6 agents). The suite ran once in full after the last code change: 10,792 passed, 16 skipped, 6 xfailed.

@@ -81,6 +81,13 @@ updates rather than contradicts.
 
 ## ACTIVE TASK
 
+### What Session 330 Did
+**Deliverable:** A restart keeps the run's choices and never fills in example data (clone-readiness audit, step 3: B2, F5). The operator chose the item at a picker and answered Q4 with the audit's suggestion: on restart reuse the saved choices and refuse any difference; the example data only when a demonstration is asked for by name. No push. (IN PROGRESS)
+**Started:** 2026-12-07
+**Status:** Session claimed. Work beginning.
+**Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md` (read at the claim).
+**Ledger:** `CHANGELOG: pending` — the claim commit's `CHANGELOG.md` entry says (in progress); Phase 3F records the rest. Until close-out, this line is the crash breadcrumb for the next session's reconcile.
+
 ### What Session 329 Did
 **Deliverable:** **Real GitHub runs work, and cannot land in a personal account (clone-readiness audit, step 4: B3, R1, R2, R3) — COMPLETE: 12 commits after the claim, none pushed; the full suite passes (10,792); a run against a real GitHub (audit R7) is still unproven.** The empty repository is created with a first commit (B3), a live GitHub run names its owner and creates only in an organisation or the token owner's own account (R2), the generated CI runs on the host's default branch (R3), and the token permissions are written down (R1).
 **Started:** 2026-12-05 · **Completed:** 2026-12-05
