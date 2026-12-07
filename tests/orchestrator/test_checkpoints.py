@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from model_project_constructor.orchestrator.checkpoints import CheckpointStore
 from model_project_constructor.schemas.envelope import HandoffEnvelope
@@ -220,3 +221,102 @@ class TestRunIsolation:
         loaded = store.load_payload("run_001", "RepoTarget")
         assert isinstance(loaded, RepoTarget)
         assert loaded.host_url == "https://api.github.com"
+
+
+class _Choices(BaseModel):
+    """A stand-in for the run-choices record: the store saves any model and never reads it."""
+
+    llm: str
+    demo: bool
+
+
+class TestRunChoices:
+    """The run's choices: one file beside the steps, written once, and never mistaken for a step.
+
+    ``scripts/run_pipeline.py`` saves them so that ``--resume`` reuses them instead of rebuilding
+    the run from whatever is typed (readiness audit of 2026-12-04, finding B2)."""
+
+    def test_a_new_run_creates_its_directory_and_writes_the_file(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path / "cp")
+        path = store.save_choices("run_new", _Choices(llm="both", demo=False), new_run=True)
+        assert path == tmp_path / "cp" / "run_new" / "run.choices.json"
+        assert store.has_choices("run_new")
+        assert _Choices.model_validate_json(store.load_choices_text("run_new") or "") == (
+            _Choices(llm="both", demo=False)
+        )
+        assert sorted(p.name for p in path.parent.iterdir()) == ["run.choices.json"]
+
+    def test_a_new_run_refuses_a_directory_that_already_exists(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        (tmp_path / "taken").mkdir()
+        with pytest.raises(FileExistsError):
+            store.save_choices("taken", _Choices(llm="none", demo=True), new_run=True)
+        assert list((tmp_path / "taken").iterdir()) == []
+
+    def test_a_resumed_run_writes_into_its_existing_directory(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        store.save(_make_data_request_envelope("old_run"))
+        store.save_choices("old_run", _Choices(llm="data", demo=False), new_run=False)
+        assert store.has_choices("old_run")
+
+    def test_a_resumed_run_needs_its_directory(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        with pytest.raises(FileNotFoundError):
+            store.save_choices("ghost", _Choices(llm="data", demo=False), new_run=False)
+        assert not (tmp_path / "ghost").exists()
+
+    def test_the_file_is_written_once(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        store.save_choices("run_1", _Choices(llm="both", demo=False), new_run=True)
+        with pytest.raises(FileExistsError):
+            store.save_choices("run_1", _Choices(llm="none", demo=True), new_run=False)
+        assert '"both"' in (store.load_choices_text("run_1") or "")
+
+    def test_a_failed_write_leaves_no_file_behind(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = CheckpointStore(tmp_path)
+        (tmp_path / "run_1").mkdir()
+
+        def _refuse(*_args: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr("os.replace", _refuse)
+        with pytest.raises(OSError, match="disk full"):
+            store.save_choices("run_1", _Choices(llm="both", demo=False), new_run=False)
+        assert list((tmp_path / "run_1").iterdir()) == []
+        assert not store.has_choices("run_1")
+
+    def test_a_failed_first_write_takes_back_the_directory_it_made(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Otherwise the empty directory would refuse the same run id next time."""
+        store = CheckpointStore(tmp_path)
+
+        def _refuse(*_args: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr("os.replace", _refuse)
+        with pytest.raises(OSError, match="disk full"):
+            store.save_choices("run_1", _Choices(llm="both", demo=False), new_run=True)
+        assert not (tmp_path / "run_1").exists()
+
+    def test_absent_choices_read_as_none(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        assert store.load_choices_text("nope") is None
+        store.save(_make_data_request_envelope("made_before"))
+        assert store.load_choices_text("made_before") is None
+        assert not store.has_choices("made_before")
+
+    def test_the_file_is_neither_a_step_nor_a_result(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        store.save_choices("run_001", _Choices(llm="none", demo=True), new_run=True)
+        store.save(_make_data_request_envelope())
+        store.save_result("run_001", "RepoProjectResult", _make_repo_project_result())
+        assert store.list_payload_types("run_001") == ["DataRequest"]
+        assert store.list_result_names("run_001") == ["RepoProjectResult"]
+
+    def test_the_file_is_utf8_whatever_the_text(self, tmp_path: Path) -> None:
+        store = CheckpointStore(tmp_path)
+        path = store.save_choices("run_u", _Choices(llm="é→∈", demo=False), new_run=True)
+        assert "é→∈" in path.read_bytes().decode("utf-8")

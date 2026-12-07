@@ -14,16 +14,28 @@ store is intentionally flat:
   checkpoint. Resumption support (reading back an envelope and skipping
   an earlier stage) is deferred to Phase 6, but the on-disk format is
   ready for it.
+- Beside the steps a run may keep ONE more file, ``run.choices.json``: what
+  ``scripts/run_pipeline.py`` was told to do (which model service, which
+  database, which host, whether it is a demonstration). It is written once,
+  before the first step, so that ``--resume`` reuses those choices instead of
+  rebuilding the run from whatever is typed (readiness audit of 2026-12-04,
+  finding B2). The store saves and returns it; it never reads its fields.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from model_project_constructor.schemas.envelope import HandoffEnvelope
 from model_project_constructor.schemas.registry import load_payload
+
+#: The run-choices file's name. It ends in ``.choices.json`` so that neither listing below takes it
+#: for a step (every other ``*.json``) or a terminal result (``*.result.json``).
+CHOICES_FILE_NAME = "run.choices.json"
+_CHOICES_SUFFIX = ".choices.json"
 
 
 class CheckpointStore:
@@ -40,6 +52,9 @@ class CheckpointStore:
       model_dump. They are NOT wrapped in an envelope because the
       Phase 1 envelope invariant is that the orchestrator never
       *receives* an envelope — it only sends them between agents.
+    - **Run choices**: one ``run.choices.json`` per run, written once by
+      :meth:`save_choices`. Neither an envelope nor a result, and listed as
+      neither.
     """
 
     def __init__(self, base_dir: str | Path) -> None:
@@ -120,7 +135,9 @@ class CheckpointStore:
         if not run_dir.exists():
             return []
         return sorted(
-            p.stem for p in run_dir.glob("*.json") if not p.name.endswith(".result.json")
+            p.stem
+            for p in run_dir.glob("*.json")
+            if not p.name.endswith((".result.json", _CHOICES_SUFFIX))
         )
 
     def list_result_names(self, run_id: str) -> list[str]:
@@ -131,5 +148,59 @@ class CheckpointStore:
             return []
         return sorted(p.name[: -len(".result.json")] for p in run_dir.glob("*.result.json"))
 
+    def _choices_path(self, run_id: str) -> Path:
+        return self._run_dir(run_id) / CHOICES_FILE_NAME
 
-__all__ = ["CheckpointStore"]
+    def has_choices(self, run_id: str) -> bool:
+        """Return True iff ``run_id`` has saved choices (runs made before them have none)."""
+
+        return self._choices_path(run_id).exists()
+
+    def save_choices(self, run_id: str, choices: BaseModel, *, new_run: bool) -> Path:
+        """Write the run's choices to ``<base_dir>/<run_id>/run.choices.json``, once.
+
+        ``new_run=True`` creates the run directory and refuses one that already exists
+        (:class:`FileExistsError`), so a new run can never write over another run's steps or
+        choices. ``new_run=False`` is a resumed run that had none: the directory must exist
+        (:class:`FileNotFoundError`). Either way a choices file already there is refused
+        (:class:`FileExistsError`): a run's choices do not change once it has started.
+
+        The text goes to a temporary name first and is then renamed into place, so a run killed
+        mid-write leaves either the whole file or none, never one cut short. The temporary name
+        does not end in ``.json``, so no listing ever shows it.
+        """
+
+        run_dir = self._run_dir(run_id)
+        if new_run:
+            self.base_dir.mkdir(parents=True, exist_ok=True)
+            run_dir.mkdir()
+        elif not run_dir.is_dir():
+            raise FileNotFoundError(f"no run directory at {run_dir}")
+        final = self._choices_path(run_id)
+        if final.exists():
+            raise FileExistsError(f"choices already saved at {final}")
+        staged = final.with_name(CHOICES_FILE_NAME + ".partial")
+        try:
+            staged.write_text(choices.model_dump_json(indent=2), encoding="utf-8")
+            os.replace(staged, final)
+        except BaseException:
+            staged.unlink(missing_ok=True)
+            if new_run:
+                run_dir.rmdir()  # empty: this call made it, and nothing was saved in it
+            raise
+        return final
+
+    def load_choices_text(self, run_id: str) -> str | None:
+        """Return the saved choices as text, or ``None`` when the run has none.
+
+        The caller validates the text: a file cut short, of another format or with fields it does
+        not know is the caller's to refuse, never to treat as absent.
+        """
+
+        stored = self._choices_path(run_id)
+        if not stored.exists():
+            return None
+        return stored.read_text(encoding="utf-8")
+
+
+__all__ = ["CHOICES_FILE_NAME", "CheckpointStore"]

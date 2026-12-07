@@ -16,6 +16,13 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — the checkpoint store keeps a run's choices beside its steps (audit B2, slice 1)
+- **Change:** `src/model_project_constructor/orchestrator/checkpoints.py`: `save_choices`, `load_choices_text`, `has_choices` and `CHOICES_FILE_NAME` (`run.choices.json`). Written once, through a temporary name and a rename, so a killed write leaves the whole file or none; a new run refuses a directory that already exists, and a failed first write removes the directory it made. Neither `list_payload_types` nor `list_result_names` lists it. `tests/orchestrator/test_checkpoints.py`: 10 tests.
+- **Non-commit actions:** the scouting workflow `wf_6bc75440-1be` (4 agents, read-only: test breakage, documents, the settings that choose where a run sends data, and an attack on the first design). Nothing pushed.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** the orchestrator tests (368) and both encoding guards pass; ruff and mypy clean on the file.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — claim: a restart keeps the run's choices and never fills in example data (in progress)
 - **Change:** `SESSION_NOTES.md` (the Session 330 claim stub), `HANDOFFS.md` (the S330 receipt, `status: pending`) and this entry.
 - **Non-commit actions:** orientation only, plain reads; the dashboard run regenerated its gitignored output. The operator chose audit step 3 at a picker, answered Q4 with the audit's suggestion (reuse the saved choices and refuse any difference; the example data only when a demonstration is asked for by name), and said not to push yet. Nothing pushed.
