@@ -26,7 +26,7 @@ orchestration layer's secret injection) before running the pipeline.
 | `GITLAB_TOKEN` | yes (if the host is `gitlab` and live: `MPC_HOST=gitlab`, or `--host gitlab` for `scripts/run_pipeline.py`) | — | Personal access token with `api` scope and create-project permission on the target namespace. Printable ASCII only, no whitespace: a value ending in a carriage return (a CRLF `.env` file), line feed, tab or space is refused before any request (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)). |
 | `GITHUB_TOKEN` | yes (if the host is `github` and live: `MPC_HOST=github`, or `--host github` for `scripts/run_pipeline.py`) | — | Personal access token. The generated project contains `.github/workflows/ci.yml`, so a **classic** token needs the `repo` **and** `workflow` scopes (and SAML single sign-on authorization for an organization that uses it); a **fine-grained** token needs, on the organization or account that will own the project, Contents (read and write), Workflows (read and write) and Administration (read and write; newer GitHub also offers a narrower "Repository creation"), and the organization may require an administrator to approve it first. Whether a fine-grained token limited to "Only select repositories" can create a repository that does not exist yet is not documented and has not been tried here: choose all repositories of the owner. A workflow's built-in `GITHUB_TOKEN` has no permission that creates repositories, and a GitHub App installation token cannot say whose account it is (`GET /user`), which a personal-account run asks; use a personal access token (an installation token may work for an organization, with the same permissions, and has not been tried). GitHub Enterprise Server: set `MPC_HOST_URL=https://HOSTNAME/api/v3`. A repository left with no commit (an organization ruleset or required workflow rejecting the automatic first commit, as users report, or GitHub not having finished creating it) fails the run after three attempts (`409 Git Repository is empty`) rather than reporting success. Same format rule as `GITLAB_TOKEN`. |
 | `ANTHROPIC_API_KEY` | yes (when calling first-party Claude) | — | Required by any live interview and the Data Agent's QC generation when the provider is `anthropic` (the default). The intake web UI needs it only when its provider resolves to `anthropic`; selecting `bedrock` uses the AWS credential chain instead. |
-| `MPC_CHECKPOINT_DIR` | no | `./.orchestrator/checkpoints` | Root for the `CheckpointStore`. Each run lands in a subdirectory named after its `run_id`. |
+| `MPC_CHECKPOINT_DIR` | no | `./.orchestrator/checkpoints` | Root for the `CheckpointStore`. Each run lands in a subdirectory named after its `run_id`. `scripts/run_pipeline.py` uses it when `--checkpoint-dir` is not given (`~` is expanded; a blank value counts as unset); until Session 330 the script ignored it. |
 | `MPC_LOG_LEVEL` | no | `INFO` | Stdlib level name: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 | `INTAKE_DB_PATH` | no | `./intake_sessions.db` | SQLite file for the intake web UI's live session state. Only read by the UI. |
 | `INTAKE_LLM_PROVIDER` | no | `anthropic` (`DEFAULT_LLM_PROVIDER`) | LLM provider for the intake web UI. Any factory provider (`anthropic`, `bedrock`, `opencode`). An unknown value is rejected at app startup (`ValueError`). Only read by the UI; the CLIs use `--provider`. Neither non-default provider is validated — `bedrock` has never run live, `opencode` is unmeasured for quality. |
@@ -60,7 +60,19 @@ JSON envelope plus a terminal plain-JSON result. For a run with
     DataReport.json            # HandoffEnvelope(payload_type=DataReport)
     RepoTarget.json            # HandoffEnvelope(payload_type=RepoTarget)
     RepoProjectResult.result.json   # terminal result (not an envelope)
+    run.choices.json           # the run's choices (scripts/run_pipeline.py only)
 ```
+
+`run.choices.json` is written by `scripts/run_pipeline.py` once, before the
+run starts, and never rewritten: whether the run is a demonstration, which
+stages call a model (`llm`), the provider, model and the settings the model
+library reads by itself, the interview script and curated inventory (each as
+an absolute path and a SHA-256), the database (as its parts: driver, user
+name, host, port, database and the names of its query parameters, never a
+password or a query value), the host, `live`, the host address and the
+namespace. No token, key or password is in it. `--resume` holds the run to it
+(§5.1). It is not an envelope, and `CheckpointStore.list_payload_types` does
+not list it.
 
 The `.result.json` suffix is load-bearing: it guarantees the terminal
 artifact cannot collide with an envelope even if a registered payload
@@ -216,7 +228,8 @@ override the CI manifest independently of the repo host — useful for
 fake-path testing when you want to validate the opposite platform's
 manifest shape without a live run. Applies to every recipe in §4.1 /
 §4.2 / §4.3; ignored by `scripts/run_pipeline.py` (§4.4), which always
-emits the manifest for the run's host (`--host`, else `MPC_HOST`).
+emits the manifest for the run's host (`--host`, else `MPC_HOST`; on
+`--resume`, the saved host).
 
 ### 4.2 Against a live GitLab instance
 
@@ -268,9 +281,19 @@ the real Anthropic API:
 
 | `--llm` | Intake | Data | Cost per run | Determinism |
 |---|---|---|---|---|
-| `none` (default) | fixture | fixture | free | fully deterministic |
-| `data` (B1) | fixture | real Anthropic | ~$0.10–$0.50 (model-dependent) | non-deterministic data stage |
-| `both` (B2) | real Anthropic (scripted answers) | real Anthropic | ~$0.15–$0.75 | non-deterministic intake + data |
+| `none` (with `--demo`) | example | example | free | fully deterministic |
+| `data` (B1, with `--demo`) | example | real model | ~$0.10–$0.50 (model-dependent) | non-deterministic data stage |
+| `both` (B2) | real model (scripted answers) | real model | ~$0.15–$0.75 | non-deterministic intake + data |
+
+`--llm` has no default any more. The example interview and data are a
+demonstration and are used only when it is asked for by name: a new run
+with `--llm none` or `--llm data` needs `--demo`, `--demo` alone means
+`--llm none`, `--demo --llm both` is refused, and a command that says none of
+`--demo`, `--llm` or `--resume` is refused (readiness audit of 2026-12-04,
+finding B2, and the operator's answer to its question Q4). A flag the run
+would not read is refused too: `--model`, `--provider` and `--db-url` with
+`--llm none`, `--intake-fixture` with anything but `--llm both`. The banner
+prints a `DEMONSTRATION:` line for a demonstration.
 
 #### 4.4.1 B1 — real data agent (intake stays fixture)
 
@@ -284,7 +307,7 @@ export MPC_HOST_URL=https://gitlab.com
 export MPC_NAMESPACE=your-group/subgroup          # path only, NOT a URL
 
 uv run python scripts/run_pipeline.py \
-    --live --host gitlab --llm data \
+    --demo --live --host gitlab --llm data \
     --model claude-opus-4-7 \
     --run-id run_b1_$(date +%Y%m%d_%H%M%S)
 ```
@@ -397,10 +420,43 @@ on disk, and re-executes from the first missing stage onward.
 ### 5.1 Recommended path: `--resume`
 
 ```bash
-uv run python scripts/run_pipeline.py \
-    --live --host gitlab --llm data \
-    --resume run_b1_20260418_142307
+uv run python scripts/run_pipeline.py --resume run_b1_20260418_142307
 ```
+
+The run is resumed with the choices saved in `run.choices.json` when it
+started (§2): a choice left out is the saved one, and a choice given again
+must be the saved one. Anything else is refused with exit 2 before anything
+is built or written, and the run's folder is left as it was. That covers
+`--demo`, `--llm`, `--provider`, `--model`, `--intake-fixture`, `--db-url`,
+`--host`, `--live`, `--inventory-from-intake`, `--curated-inventory` and the
+`MPC_HOST_URL` and `MPC_NAMESPACE` variables (set to a different value is
+refused; unset uses the saved one). To choose again, start a new run with a
+new `--run-id`. Until Session 330 nothing was saved, so a resume rebuilt every
+stage from what was typed the second time: without `--llm` the data stage
+served the example data, a Bedrock run went to Anthropic, the database was
+lost, and an unfinished interview was replaced by the example one (finding
+B2).
+
+What is compared only when it is used:
+
+| Saved | When it is checked | Refused when |
+|---|---|---|
+| `--intake-fixture`, `--curated-inventory` (path and SHA-256) | the path always; the content when the intake stage (the adapter stage, for the inventory) runs again | the file is missing or edited |
+| `--db-url` (its parts) | when the data stage runs again and the address held a password or query value | `--db-url` is not given again, or names another database |
+| `ANTHROPIC_BASE_URL`; `AWS_REGION` (or `AWS_DEFAULT_REGION`), `ANTHROPIC_BEDROCK_MANTLE_BASE_URL`, `AWS_PROFILE` | when a stage that calls a model runs again | the shell's value differs (the model library reads it by itself, so the saved one cannot be handed to it) |
+
+A stage that is loaded rather than run gets no runner built, so it needs no
+model client, key or database. Keys and tokens are never saved; the shell
+must still hold them. OpenCode keeps its routing in its own configuration,
+which is not checked, and the generated project's `MPC_CI_*` settings are
+not saved either (both are filed in `BACKLOG.md`).
+
+**A run made before Session 330** has no `run.choices.json`. Give its
+choices once, as for a new run, and they are saved with it. Whether it is a
+demonstration is decided by its content: a saved interview or data report
+equal to the example's needs `--demo`; a real interview refuses `--demo` and
+is never finished with the example data; and a run whose saved interview did
+not finish is refused (how it was made cannot be known), so start a new one.
 
 Behavior by checkpoint state:
 
@@ -421,11 +477,13 @@ The resume banner names the chosen point and the skipped stages, e.g.:
   Skipping: intake, intake_to_data_adapter
 ```
 
-`--resume` overrides `--run-id` — there is no need to pass both. The
-operator-supplied `MPC_NAMESPACE` / `MPC_HOST_URL` (i.e.
-`config.repo_target`) **always** wins over any saved `RepoTarget.json`
-on the resumed run; if the operator deliberately re-points to a
-different host between runs, that is the active intent (plan §6.4).
+`--resume` uses the resumed run's id; a `--run-id` that names another run
+beside it is refused. A new run refuses a `--run-id` whose folder already
+exists. The host, address and namespace a resumed run uses are its saved
+ones: until Session 330 the values in the shell at resume time won over the
+run's (plan §6.4), and a restart in another shell could create the project
+somewhere else. `RepoTarget.json` is still written from them before the
+website stage, as before.
 
 The truth table that drives the `(point, skipped, re-executed)` mapping
 lives in `docs/architecture-history/resume-from-checkpoint-plan.md` §5.

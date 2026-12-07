@@ -240,36 +240,43 @@ You should see a JSON object with `"status": "COMPLETE"` and structured fields f
 
 ## Step 3: Run the pipeline
 
-Now run the full pipeline using the intake report you just generated. The script uses a pre-built `DataReport` fixture (since the data agent needs a database connection for a real run) and an in-memory fake repository client.
+Now run the full pipeline as a **demonstration**, on the built-in example. The script does not read the report you generated in Step 2 (none of its flags takes an `IntakeReport`; `examples/larkspur_mutual/` shows the way around that). It serves the example interview, which matches it, and a pre-built `DataReport` (the data agent needs a model and, to check its queries, a database), and it creates the project in an in-memory fake repository client.
 
 ```bash
-uv run python scripts/run_pipeline.py
+uv run python scripts/run_pipeline.py --demo
 ```
+
+The example is used only when you ask for it by name: a command that says none of `--demo`, `--llm` or `--resume` is refused with a sentence naming those three ways to run, and nothing is created.
 
 This will:
 
-1. Load the pre-built `IntakeReport` from `tests/fixtures/subrogation_intake.json` (matching what you generated in Step 2)
-2. Load a pre-built `DataReport` (1.28M-row training set with quality checks) from `tests/fixtures/sample_datareport.json`
+1. Load the example `IntakeReport` from `tests/fixtures/subrogation_intake.json` (matching what you generated in Step 2)
+2. Load the example `DataReport` (1.28M-row training set with quality checks) from `tests/fixtures/sample_datareport.json`
 3. Wire up a `WebsiteAgent` backed by an in-memory `FakeRepoClient`
 4. Run the full Intake -> Data -> Website pipeline through the orchestrator
 5. Print the result, metrics, checkpoint files, and generated project files
+
+Before the run starts, its choices are saved beside its steps in `run.choices.json` (Step 7 says what they are for).
 
 ### What you should see
 
 ```
 ============================================================
-  Model Project Constructor -- End-to-End Pipeline Run
-  Mode: FAKE (dry run)  |  Host: gitlab  |  Run ID: run_a1b2c3d4
+  Model Project Constructor — End-to-End Pipeline Run
+  Mode: FAKE (dry run)  |  Host: gitlab  |  LLM: fixture
+  DEMONSTRATION: the built-in example interview and data, not a real one
+  Run ID: run_a1b2c3d4
 ============================================================
 
-[1/5] Loading fixture data...
-      Intake: successful_subrogation (supervised_classification)
-      Data:   1 queries, 2 confirmed expectations
+[1/5] Stages...
+      Intake: successful_subrogation (supervised_classification) [example]
+      Data:   1 queries (example), 2 confirmed expectations
 [2/5] Building pipeline config...
       Target: data-science/model-drafts on https://gitlab.com
       Checkpoints: .orchestrator/checkpoints
 [3/5] Wiring runners...
       Runners ready.
+      Choices saved: .orchestrator/checkpoints/run_a1b2c3d4/run.choices.json
 [4/5] Running pipeline...
 
 [5/5] Pipeline complete.
@@ -288,11 +295,12 @@ This will:
     website: 4ms avg (1 call(s))
 
   Checkpoints (.orchestrator/checkpoints/run_a1b2c3d4):
-    DataReport.json (5,507 bytes)
-    DataRequest.json (1,183 bytes)
-    IntakeReport.json (3,123 bytes)
-    RepoProjectResult.result.json (3,153 bytes)
+    DataReport.json (6,431 bytes)
+    DataRequest.json (1,523 bytes)
+    IntakeReport.json (5,680 bytes)
+    RepoProjectResult.result.json (3,246 bytes)
     RepoTarget.json (485 bytes)
+    run.choices.json (347 bytes)
 
   Generated project: https://fake.host.test/data-science/model-drafts/subrogation-pilot
   Files (38):
@@ -309,15 +317,20 @@ This will:
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--run-id ID` | Auto-generated | Unique identifier for this run |
+| `--demo` | off | A demonstration on the built-in example. A new run with `--llm none` or `--llm data` needs it, and `--demo` alone means `--llm none`. `--demo --llm both` is refused. |
+| `--llm none\|data\|both` | none | Which stages call a model (Step 6). `none` and `data` serve the example interview, so they need `--demo`. |
+| `--run-id ID` | A new one | Unique identifier for this run. A new run refuses an id whose folder already exists: carry that run on with `--resume`. |
 | `--host gitlab\|github` | `MPC_HOST` if set, else `gitlab` | Target host platform. A `--live` run refuses a `--host` that differs from `MPC_HOST`. |
-| `--checkpoint-dir PATH` | `.orchestrator/checkpoints` | Where checkpoint envelopes are written |
+| `--checkpoint-dir PATH` | `MPC_CHECKPOINT_DIR` if set, else `.orchestrator/checkpoints` | Where checkpoint envelopes and the run's choices are written |
 | `--live` | off | Use a real repo host (see Step 5) |
+| `--resume RUN_ID` | — | Carry on a saved run with the choices it was made with (Step 7) |
+
+`--model`, `--provider` and `--db-url` (Step 6) are refused with `--llm none`, and `--intake-fixture` with anything but `--llm both`: a flag the run would not read is an error, not ignored.
 
 ### Try GitHub CI output
 
 ```bash
-uv run python scripts/run_pipeline.py --host github
+uv run python scripts/run_pipeline.py --demo --host github
 ```
 
 The generated project will contain `.github/workflows/ci.yml` instead of `.gitlab-ci.yml`.
@@ -407,7 +420,7 @@ source <(grep -v '^#' .env | sed 's/^/export /')
 ### 5b: Run with --live
 
 ```bash
-uv run python scripts/run_pipeline.py --live --host gitlab
+uv run python scripts/run_pipeline.py --demo --live --host gitlab
 ```
 
 This will create a real GitLab project at `https://gitlab.com/<namespace>/subrogation_pilot` (or a suffixed name if the project already exists) containing the full model website scaffold.
@@ -416,7 +429,7 @@ For GitHub (`MPC_NAMESPACE` is required for a live run, see 5c):
 
 ```bash
 export MPC_NAMESPACE="your-github-org-or-username"
-uv run python scripts/run_pipeline.py --live --host github
+uv run python scripts/run_pipeline.py --demo --live --host github
 ```
 
 ### 5c: Customize the target
@@ -451,13 +464,15 @@ export MPC_NAMESPACE="your-github-username"
 
 The token matters too. The generated project includes `.github/workflows/ci.yml`, so a classic personal access token needs both the `repo` and `workflow` scopes (and must be authorized for SAML single sign-on if the organization uses it), and a fine-grained one needs Contents, Workflows and Administration, each read and write, on the organization or account that will own the project (the organization may have to approve it first). A workflow's built-in `GITHUB_TOKEN` cannot be used. For GitHub Enterprise Server set `MPC_HOST_URL=https://HOSTNAME/api/v3`. The details are in `OPERATIONS.md` and `.env.example`.
 
-If you accidentally paste the URL form, the script fails fast before any agent runs:
+If you accidentally paste the URL form, the script stops with a usage error before anything is built:
 
 ```
-$ MPC_NAMESPACE=https://gitlab.com/rmsharp-modelpilot uv run python scripts/run_pipeline.py --live --host gitlab
-ConfigError: MPC_NAMESPACE must be a group path, not a URL; got 'https://gitlab.com/rmsharp-modelpilot'.
-Use the path only, e.g. 'rmsharp-modelpilot' instead of 'https://gitlab.com/rmsharp-modelpilot'.
+$ MPC_NAMESPACE=https://gitlab.com/rmsharp-modelpilot uv run python scripts/run_pipeline.py --demo --live --host gitlab
+usage: run_pipeline.py [-h] ...
+run_pipeline.py: error: MPC_NAMESPACE must be a group path, not a URL; got 'https://gitlab.com/rmsharp-modelpilot'. Use the path only, e.g. 'rmsharp-modelpilot' instead of 'https://gitlab.com/rmsharp-modelpilot'.
 ```
+
+`MPC_HOST_URL` is an address only: one carrying a user name, password, query or fragment is refused the same way, without being printed, because the host's token belongs in `GITLAB_TOKEN` or `GITHUB_TOKEN`.
 
 For self-hosted GitLab or GitHub Enterprise, set the host URL for your platform:
 
@@ -477,7 +492,7 @@ export MPC_HOST_URL="https://github.mycompany.com/api/v3"
 
 ## Step 6: Real LLM-backed run (Scope B-1)
 
-Steps 1–5 run the full pipeline but use fixture data for the intake and data stages — no Claude calls are made. Step 6 graduates the **data stage** to a real Anthropic-backed data agent while keeping the intake on the fixture. This proves that Claude can actually write SQL for your subrogation request and feed a `DataReport` the website stage can consume.
+Steps 1–5 run the full pipeline but use fixture data for the intake and data stages — no Claude calls are made. Step 6 graduates the **data stage** to a real Anthropic-backed data agent while keeping the intake on the example, so it is still a demonstration and still needs `--demo`. This proves that Claude can actually write SQL for your subrogation request and feed a `DataReport` the website stage can consume.
 
 > **Prerequisite:** `ANTHROPIC_API_KEY` must be set (see §5a). The fixture intake `tests/fixtures/subrogation_intake.json` is still used, so no intake interview is required.
 
@@ -485,7 +500,7 @@ Steps 1–5 run the full pipeline but use fixture data for the intake and data s
 
 ```bash
 uv run python scripts/run_pipeline.py \
-    --live --host gitlab --llm data \
+    --demo --live --host gitlab --llm data \
     --model claude-opus-4-7 \
     --run-id run_b1_$(date +%Y%m%d_%H%M%S)
 ```
@@ -539,12 +554,12 @@ By default `--db-url` is omitted and the data agent **generates** quality checks
 
 ```bash
 uv run python scripts/run_pipeline.py \
-    --live --host gitlab --llm data \
+    --demo --live --host gitlab --llm data \
     --db-url sqlite:///path/to/readonly.db \
     --run-id run_b1_db_$(date +%s)
 ```
 
-The URL follows SQLAlchemy syntax (`postgresql://user:pass@host/db`, `sqlite:///path`, etc.). When connected, the `DataReport.confirmed_expectations` field will be populated based on real query results instead of the standard "database unreachable" line. `ReadOnlyDB`, which runs the quality checks, refuses anything but one `SELECT`, `WITH` or `VALUES` statement (a refused check is reported as an error and is not run) and opens the connection read-only on SQLite, PostgreSQL, MySQL and MariaDB. That narrows what a model-written query can do; it does not replace an account that cannot write, so connect one. It is stricter than SQL requires on purpose: a column or alias spelled like a keyword (`set`, `do`, `use`, `load`, `call`) has to be quoted, and it cannot stop an expensive `SELECT`. Scope B-1 deliberately defaults to disconnected — the pilot's goal is to prove Claude's query generation, not debug SQL connectivity at the same time.
+The URL follows SQLAlchemy syntax (`postgresql://user:pass@host/db`, `sqlite:///path`, etc.). The run's saved choices keep only where the database is: a password or a query value is never written to disk, so a resume that runs the data stage again must be given `--db-url` again (Step 7). An `@` or `:` inside a user name or password must be written `%40` or `%3A`, and a `$VARIABLE` must be expanded first; the script refuses one it would split in the wrong place. When connected, the `DataReport.confirmed_expectations` field will be populated based on real query results instead of the standard "database unreachable" line. `ReadOnlyDB`, which runs the quality checks, refuses anything but one `SELECT`, `WITH` or `VALUES` statement (a refused check is reported as an error and is not run) and opens the connection read-only on SQLite, PostgreSQL, MySQL and MariaDB. That narrows what a model-written query can do; it does not replace an account that cannot write, so connect one. It is stricter than SQL requires on purpose: a column or alias spelled like a keyword (`set`, `do`, `use`, `load`, `call`) has to be quoted, and it cannot stop an expensive `SELECT`. Scope B-1 deliberately defaults to disconnected — the pilot's goal is to prove Claude's query generation, not debug SQL connectivity at the same time.
 
 ### 6e: Scripted-answers intake (`--llm both`, Scope B-2)
 
@@ -581,25 +596,63 @@ envelope (see Step 4), you can pick up where the run halted instead of
 starting over:
 
 ```bash
-uv run python scripts/run_pipeline.py \
-    --live --host gitlab --llm data \
-    --resume run_b1_20260418_142307
+uv run python scripts/run_pipeline.py --resume run_b1_20260418_142307
 ```
 
 The orchestrator inspects `<checkpoint_dir>/<run_id>/`, loads every
 envelope already on disk, and re-executes from the first missing stage.
-The banner names the resume point and the stages it is skipping:
+The banner names the resume point, the stages it is skipping, and the
+saved choices it used:
 
 ```
+  Mode: LIVE  |  Host: gitlab  |  LLM: data=claude-opus-4-7 (anthropic)
+  DEMONSTRATION: the built-in example interview, not a real one
   Run ID: run_b1_20260418_142307  (RESUMED from: data)
   Skipping: intake, intake_to_data_adapter
+  Saved choices used (not given this time):
+    --demo
+    --llm data
+    --provider anthropic
+    --model claude-opus-4-7
+    --live
+    --host gitlab
 ```
 
-`--resume` overrides `--run-id` — pass only the resumed run's id. If
-the checkpoint directory is missing, the run is already complete, or
-the envelopes on disk are inconsistent (a successor without its
-predecessor), the script exits with a friendly message and a non-zero
-exit code instead of silently starting fresh.
+**A resumed run keeps the choices it was made with.** They were saved in
+`run.choices.json` when the run started: `--demo`, `--llm`, `--provider`,
+`--model`, `--intake-fixture`, `--db-url`, `--host`, `--live`,
+`MPC_HOST_URL`, `MPC_NAMESPACE`, `--inventory-from-intake` and
+`--curated-inventory`. Leave a choice out and the saved one is used; give
+one again and it must be the saved one, or the resume is refused before
+anything runs and the run's folder is left as it was. To choose again,
+start a new run with a new `--run-id`. Four things are not simply reused:
+
+- **A database password.** The saved choices keep where the database is,
+  never a password or a query value. When the data stage runs again, give
+  `--db-url` again (the same database).
+- **A file's content.** `--intake-fixture` and `--curated-inventory` are
+  saved as a path and a checksum. When the stage that reads one runs
+  again, an edited or missing file is refused.
+- **The model service's own settings.** The model library reads
+  `ANTHROPIC_BASE_URL` (Anthropic), or `AWS_REGION` / `AWS_DEFAULT_REGION`,
+  `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` and `AWS_PROFILE` (Bedrock), from the
+  shell by itself. When a stage that calls a model runs again, a shell where
+  one of them differs from the saved value is refused: set it back. (OpenCode
+  keeps its routing in its own configuration, which is not checked.)
+- **Keys and tokens.** They are never saved: the shell must still hold them.
+
+A run made before runs kept their choices has no `run.choices.json`. Say
+once how it was made (`--demo` if it is the example, with `--llm data` if its
+data agent was real; `--llm both --intake-fixture PATH` for a scripted
+interview) and they are saved with it. Whether it is a demonstration is
+decided by what it holds, not by what you say, and a run whose interview did
+not finish cannot be carried on this way: start a new one.
+
+`--resume` uses the resumed run's id; a different `--run-id` beside it is
+refused. If the checkpoint directory is missing, the run is already
+complete, or the envelopes on disk are inconsistent (a successor without its
+predecessor), the script exits with a friendly message and a non-zero exit
+code instead of silently starting fresh.
 
 For the full case-by-case behavior (what counts as "already complete",
 how to retry a `FAILED` website stage, how to recover from manual
@@ -675,6 +728,11 @@ if result.project_url:
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
+| `error: say what to run. The built-in example interview and data, as a demonstration: --demo. …` | The command named no run: the example is used only when asked for | Add `--demo` (Step 3), or `--llm both --intake-fixture PATH`, or `--resume RUN_ID` |
+| `error: --llm none uses the built-in example interview and example data, so it is a demonstration: say --demo.` (or `--llm data`) | `--llm none` and `--llm data` serve the example interview | Add `--demo`, or use `--llm both --intake-fixture PATH` for a real run |
+| `error: --provider is 'anthropic' now but was 'bedrock' when the run was made. …` (any choice) | `--resume` was given a choice other than the one the run was made with | Leave it out to use the saved one, or start a new run with a new `--run-id` |
+| `error: the run was made with --db-url … A password or a query value is never saved, …` | The data stage runs again and its database address held a password | Give `--db-url` again: the same database |
+| `error: run 'X' already exists in …: carry it on with --resume X, or choose another --run-id.` | A new run was given the id of a saved one | Use `--resume X`, or a new `--run-id` |
 | `ConfigError: GITLAB_TOKEN is required` | Missing credentials in `--live` mode | Set `GITLAB_TOKEN` or `GITHUB_TOKEN` in your environment |
 | `error: --host github disagrees with MPC_HOST=gitlab` (or the reverse) | `--live` refuses a `--host` that differs from `MPC_HOST`, because the token is chosen by one and the address by the other | Make them the same host (edit `MPC_HOST` in `.env`), or unset `MPC_HOST` to follow `--host`; set that host's token |
 | `ConfigError: ANTHROPIC_API_KEY is required` | Agent runner needs LLM access | Set `ANTHROPIC_API_KEY` for real LLM-backed runs |
