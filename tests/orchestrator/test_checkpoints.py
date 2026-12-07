@@ -277,8 +277,10 @@ class TestRunChoices:
     ) -> None:
         store = CheckpointStore(tmp_path)
         (tmp_path / "run_1").mkdir()
+        renamed: list[tuple[str, str]] = []
 
-        def _refuse(*_args: object) -> None:
+        def _refuse(src: object, dst: object) -> None:
+            renamed.append((Path(str(src)).name, Path(str(dst)).name))
             raise OSError("disk full")
 
         monkeypatch.setattr("os.replace", _refuse)
@@ -286,6 +288,19 @@ class TestRunChoices:
             store.save_choices("run_1", _Choices(llm="both", demo=False), new_run=False)
         assert list((tmp_path / "run_1").iterdir()) == []
         assert not store.has_choices("run_1")
+        # The text went to another name first: written straight into place, a run killed
+        # mid-write would leave the file cut short (review, Session 330).
+        assert renamed == [("run.choices.json.partial", "run.choices.json")]
+
+    def test_a_run_id_naming_a_folder_inside_another_is_made_as_before(
+        self, tmp_path: Path
+    ) -> None:
+        """Review, Session 330: ``--run-id team/r1`` crashed once the run folder was made here."""
+        store = CheckpointStore(tmp_path / "cp")
+        path = store.save_choices("team/r1", _Choices(llm="none", demo=True), new_run=True)
+        assert path == tmp_path / "cp" / "team" / "r1" / "run.choices.json"
+        with pytest.raises(FileExistsError):
+            store.save_choices("team/r1", _Choices(llm="none", demo=True), new_run=True)
 
     def test_a_failed_first_write_takes_back_the_directory_it_made(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

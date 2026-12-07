@@ -172,7 +172,8 @@ class CheckpointStore:
 
         run_dir = self._run_dir(run_id)
         if new_run:
-            self.base_dir.mkdir(parents=True, exist_ok=True)
+            # A run id with a ``/`` names a folder inside another, as :meth:`save` has always made.
+            run_dir.parent.mkdir(parents=True, exist_ok=True)
             run_dir.mkdir()
         elif not run_dir.is_dir():
             raise FileNotFoundError(f"no run directory at {run_dir}")
