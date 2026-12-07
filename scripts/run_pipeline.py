@@ -131,6 +131,7 @@ from model_project_constructor.orchestrator.logging import _class_name  # noqa: 
 from model_project_constructor.orchestrator.run_choices import (  # noqa: E402
     FORMAT_VERSION,
     ChoiceError,
+    DatabaseChoice,
     FileChoice,
     RunChoices,
     checked_host_url,
@@ -827,6 +828,30 @@ def _absolute(raw: str | os.PathLike[str], cwd: Path) -> str:
     return str((path if path.is_absolute() else cwd / path).resolve())
 
 
+def database_conflict(saved: DatabaseChoice, given: DatabaseChoice) -> ChoiceError:
+    """The refusal for a resume given another database.
+
+    Two addresses can differ only in their query string, which is neither saved nor shown (it can
+    name the server), so the two descriptions alone could read the same. And when the address
+    was withheld, leaving ``--db-url`` out is no way back: the data stage then asks for it.
+    """
+    if saved.describe() == given.describe():
+        what = (
+            f"--db-url names another database than the run was made with ({saved.describe()}): "
+            f"its query string differs, and that can name the server (it is not shown)."
+        )
+    else:
+        what = (
+            f"--db-url is {given.describe()!r} now but was {saved.describe()!r} when the run was "
+            f"made."
+        )
+    back = "give the address it was made with" + ("" if saved.withheld else ", or leave it out")
+    return ChoiceError(
+        f"{what} A resumed run keeps the choices it was made with: {back}; or start a new run "
+        f"(a new --run-id) to choose again."
+    )
+
+
 def merge_saved(
     saved: RunChoices,
     args: argparse.Namespace,
@@ -934,10 +959,10 @@ def merge_saved(
         # Digested with the saved salt, so an equal query string (which can name the server) is
         # an equal digest and a different one is refused.
         given = database_choice(args.db_url, cwd=cwd, salt=None if db is None else db.salt)
-        if db is None or not db.same_place(given):
-            raise conflict(
-                "--db-url", saved=None if db is None else db.describe(), given=given.describe()
-            )
+        if db is None:
+            raise conflict("--db-url", saved=None, given=given.describe())
+        if not db.same_place(given):
+            raise database_conflict(db, given)
         return args.db_url, tuple(reused)
     if db is None or _DATA not in running:
         return None, tuple(reused)

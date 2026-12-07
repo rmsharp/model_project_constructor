@@ -261,9 +261,11 @@ UNREADABLE_ADDRESS = "(an address that cannot be read)"
 def _address_only(url: str | None) -> str | None:
     """``url``'s scheme, host, port and path; ``None`` when blank.
 
-    A user name, password, query or fragment is left out, so a change in one of them is not seen.
-    Anything that is not an http(s) address with a host, or that has an ``@`` in its path (a
-    credential written without ``//``), is :data:`UNREADABLE_ADDRESS`: nothing of it is kept.
+    A user name, password, query or fragment is left out, so a change in one of them is not seen;
+    so is a path holding an ``@`` (it may hold a credential), which is kept as ``/…``. Anything
+    that is not an http(s) address with a host (``oauth2:TOKEN@host`` has no ``//``, so its token
+    reads as a path) is :data:`UNREADABLE_ADDRESS`: nothing of it is kept, and the model library
+    cannot call such an address either.
     """
 
     if url is None or not url.strip():
@@ -274,11 +276,12 @@ def _address_only(url: str | None) -> str | None:
         port = f":{parts.port}" if parts.port is not None else ""
     except ValueError:
         return UNREADABLE_ADDRESS
-    if parts.scheme not in ("http", "https") or not host or "@" in parts.path:
+    if parts.scheme not in ("http", "https") or not host:
         return UNREADABLE_ADDRESS
     if ":" in host:
         host = f"[{host}]"
-    return urlunsplit((parts.scheme, host + port, parts.path, "", ""))
+    path = "/…" if "@" in parts.path else parts.path
+    return urlunsplit((parts.scheme, host + port, path, "", ""))
 
 
 #: What ``endpoint_differences`` adds for a variable the model library reads under another name too.

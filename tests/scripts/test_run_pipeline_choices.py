@@ -297,7 +297,8 @@ def test_a_restart_keeps_the_model_service_and_the_database(
         (["--llm", "both"], "--llm is 'both' now but was 'data'"),
         (["--no-demo"], "--no-demo was given, but the run was made with --demo"),
         (["--live"], "--live was given, but the run was made without --live"),
-        (["--db-url", "sqlite:///other.db"], "--db-url is"),
+        # A saved address with no secret can be reused, so leaving it out is a way back.
+        (["--db-url", "sqlite:///other.db"], "give the address it was made with, or leave it out"),
         (["--intake-fixture", "x.yaml"], "read only by --llm both"),
         (["--model", "m2"], "--model is 'm2' now but was 'claude-opus-4-7'"),
         (["--host", "github"], "--host is 'github' now but was 'gitlab'"),
@@ -408,6 +409,7 @@ def test_a_database_password_is_never_saved_and_is_asked_for_again(
     )
     shown = capsys.readouterr()
     assert "--db-url is" in shown.err and SECRET not in shown.out + shown.err
+    assert "leave it out" not in shown.err  # the withheld address is not saved to fall back on
 
     assert (
         _main(
@@ -708,8 +710,10 @@ def test_a_database_server_named_in_the_query_string_is_held_to(
         == 2
     )
     shown = capsys.readouterr()
-    assert "--db-url is" in shown.err and SECRET not in shown.out + shown.err
+    assert "its query string differs" in shown.err and SECRET not in shown.out + shown.err
     assert "db.prod.internal" not in shown.out + shown.err  # the query string is never shown
+    # Leaving --db-url out is no way back for an address that was withheld.
+    assert "give the address it was made with; or start a new run" in shown.err
 
     assert (
         _main(

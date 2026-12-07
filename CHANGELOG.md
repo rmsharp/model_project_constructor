@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — a refused database says when only its query string differs; an endpoint path holding an @ keeps its host (audit B2 review)
+- **Change:** Found by the real smoke run of the previous fix: a resume given a `--db-url` whose query string named another server was refused with two identical descriptions (the query string is not shown) and advised leaving `--db-url` out, which is itself refused when the address was withheld. `scripts/run_pipeline.py` `database_conflict` now says the query string differs when that is the only difference, and offers 'leave it out' only for an address that was saved whole. `run_choices._address_only` keeps the scheme, host and port of an http(s) model-endpoint address whose path holds an `@` (path shown as `/…`) instead of calling the whole address unreadable, so a switch of gateway is still refused. Tests pin both wordings.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** `tests/scripts/` 256 passed; `test_run_choices.py` 52 passed, 100% branch coverage; ruff, mypy clean; real run: the message above, exit 2, the run folder unchanged.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — a run id naming a folder inside another is made again, and the atomic write is tested (audit B2 review)
 - **Change:** Two nits from the review. `CheckpointStore.save_choices` made the run folder with `mkdir()` under the base folder only, so `--run-id team/r1` crashed with a traceback (it worked before, because `save` makes parents); it now makes the parent folders. `test_a_failed_write_leaves_no_file_behind` passed with the text written straight into `run.choices.json`; it now records the rename and requires `run.choices.json.partial` → `run.choices.json`. Both mutants are caught.
 - **Commit/PR:** this commit

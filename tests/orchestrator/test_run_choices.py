@@ -297,7 +297,7 @@ def test_the_bedrock_endpoint_is_its_region_its_address_and_its_profile() -> Non
         # A credential written without ``//`` is in the path, not the user name (review, S330).
         (f"oauth2:{SECRET}@gw.corp", "(an address that cannot be read)"),
         (f"https:/oauth2:{SECRET}@gw.corp", "(an address that cannot be read)"),
-        (f"https://gw.corp/oauth2:{SECRET}@x", "(an address that cannot be read)"),
+        (f"https://gw.corp/oauth2:{SECRET}@x", "https://gw.corp/…"),
     ],
     ids=["ipv6", "unreadable", "no-slashes", "one-slash", "at-in-the-path"],
 )
