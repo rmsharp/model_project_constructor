@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — BACKLOG records what the restart fix closed and left (audit B2, F5, slice 8)
+- **Change:** `BACKLOG.md`: new item *What the restart fix left (Session 330)* with its index row (settings not saved, including `MPC_CI_*` whose `MPC_CI_INDEX_URL` is copied verbatim into generated CI; saved steps carry no checksum; a blank `AWS_BEARER_TOKEN_BEDROCK`; an unmarked demo project; five wiki commands now refused); the website-crash item's point 5 closed; the Larkspur item counts 13 flags; the `MPC_HOST_URL` credential note says the script now refuses it and the website command does not. `examples/larkspur_mutual/README.md`: 13 flags, and the hand-placed-envelope route needs `--llm data`. `orchestrator/pipeline.py`: `determine_resume_point`'s docstring no longer says the shell's target always wins.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** `tests/test_read_budget.py` and `tests/test_session_notes_census.py` pass. BACKLOG.md's body after the index is now 208,624 B against the 208,731 B at which the index mutant also breaks the file ceiling: 107 B of room.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — the guides say --demo, and how a restart keeps a run's choices (audit B2, F5, slice 7)
 - **Change:** `docs/tutorial.md`: Step 3 says the demonstration does not read the report made in Step 2, and every command of the example says `--demo`; the output shown is a real run's; the options table gains `--demo`, `--llm`, `--resume` and the `MPC_CHECKPOINT_DIR` default; Step 6d says a database password is never saved; Step 7 says what a resume keeps, what it compares only when used, and how a run made before this change is carried on; five troubleshooting rows. `OPERATIONS.md`: §1 `MPC_CHECKPOINT_DIR` is read by the script; §2 `run.choices.json`; §4.4 `--llm` has no default and the demo rule; §5.1 the rule and a table of what is checked when, replacing the text that said the shell's `MPC_NAMESPACE`/`MPC_HOST_URL` always win. `TROUBLESHOOTING.md`: the checkpoint directory, the namespace row, six quick-reference rows. `.env.example`: `MPC_CHECKPOINT_DIR` and `MPC_HOST_URL`.
 - **Commit/PR:** this commit

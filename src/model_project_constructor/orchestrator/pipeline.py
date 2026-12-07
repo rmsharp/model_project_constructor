@@ -217,10 +217,12 @@ def determine_resume_point(store: CheckpointStore, run_id: str) -> ResumePoint:
     re-execute that stage. See ``docs/planning/resume-from-checkpoint-plan.md``
     §11 risk #8 (the inverse of risk #5).
 
-    Does NOT consult ``RepoTarget`` (``T`` in the truth table): per the
-    plan §6.4, the operator-supplied ``config.repo_target`` always wins
-    on resume, so a saved ``RepoTarget`` envelope is not load-bearing for
-    the resume-point decision.
+    Does NOT consult ``RepoTarget`` (``T`` in the truth table): the
+    caller's ``config.repo_target`` is what the website stage uses on
+    resume (plan §6.4), so a saved ``RepoTarget`` envelope is not
+    load-bearing for the resume-point decision. ``scripts/run_pipeline.py``
+    builds that target from the run's saved choices, not from the shell
+    (Session 330; ``orchestrator/run_choices.py``).
 
     Terminal ``RepoProjectResult`` is handled by ``already_complete`` ->
     CLI's ``_handle_already_complete``, which inspects status and offers

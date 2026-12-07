@@ -40,6 +40,7 @@ rows below it are the smaller residue that closing it exposed.
 
 | Item (heading below) | In plain terms | Cost / note |
 |---|---|---|
+| What the restart fix left | Session 330 made a pipeline run save its choices and hold a restart to them, and the example now runs only with `--demo`. Left: some settings are not saved, the saved steps carry no checksum, and six wiki pages show the old commands. | Small each; the CI settings wait for audit step 18. |
 | What closing the web UI's function-call hole left | Session 319 closed it (a model's reply can no longer make the web UI's saved interview state call a function, read a variable or crash a session) in two places, and its review found the places that are not covered. Mostly the second graph that takes a saver: the website agent's docstring still invites a plain `SqliteSaver` and nothing checks what that graph stores. | Small each, none urgent; the website graph's is the one a future change could trip over. |
 | Re-measure `opencode` | `opencode` was recorded NO-GO on a single glitch in 15 samples. Session 220 re-ran 45 samples and it never recurred; Sessions 221 and 225 then fixed the harness to retry a glitch before scoring it — and deliberately did **not** re-run the measurement, because changing your instrument after seeing a number you dislike is how a gate stops being a gate. The verdict on the books rests on an instrument since repaired, now in both halves. | **~$16.40, ~130 min.** The only item that costs real money. Source `.env` first. |
 | Two sweeps stay silent about a dropped sample | Closing the transient-policy item (Session 225) left two smaller siblings. The live interview gate is the one measurement surface that still passes the sweep no place to log to, so every retry and exclusion note it produces — including the error text that makes a failure attributable — is discarded. And the driver reports how many samples the governance and SQL sweeps dropped, but not the interview one, so that denominator can shrink invisibly in the report. | Two one-line changes. No money. |
@@ -101,6 +102,10 @@ rows below it are the smaller residue that closing it exposed.
 ---
 
 ## Open Items
+
+### What the restart fix left (Session 330)
+
+Closed: audit B2, F5 (a pipeline run keeps its choices; the example needs `--demo`). Left, unruled: (1) not saved, so a restart can differ: `MPC_CI_*` (audit step 18; `MPC_CI_INDEX_URL` is also copied verbatim into the generated CI), OpenCode's routing, proxy and `PG*` variables; (2) saved steps carry no checksum; (3) a blank `AWS_BEARER_TOKEN_BEDROCK` sets the Bedrock client to API-key mode; (4) a demo's project is unmarked and named `subrogation_pilot` (step 13); (5) wiki `Getting-Started.md` :51 :79 :89 and `Worked-Examples.md` :112 :298 give refused commands.
 
 ### What closing the web UI's function-call hole left (Session 319)
 
@@ -730,9 +735,10 @@ the stakeholder said. The baseline reaches the scaffold as a bare float with no 
 saved only inside `data_report.json` (review).
 
 **(6) No route from a finished interview into `scripts/run_pipeline.py` (ran), and the web UI exports nothing as a
-file (ran).** None of its 12 flags takes an `IntakeReport`; the UI keeps the report in its session database and
+file (ran).** None of its 13 flags takes an `IntakeReport`; the UI keeps the report in its session database and
 serves it at `/sessions/{id}/report.json`; `model-intake-agent --anthropic` exits 2 ("not shipped in Phase 3A"). The
-programmatic `run_pipeline` call, and a hand-placed checkpoint envelope with `--resume` (read), do work. **Operator
+programmatic `run_pipeline` call, and a hand-placed checkpoint envelope with `--resume` (read; since Session 330
+with `--llm data`), do work. **Operator
 call:** build the bridge, or document the API route.
 
 **(7) A failed quality check carries no count (ran).** It records `row_count: 0` and `sample_rows: []`, so a report
@@ -1211,10 +1217,7 @@ Session 275's own and was not put to the operator.**
    created and the file being written. Left out of Session 275 (my scoping; the operator was not asked). Only a marker written **before** the
    runner covers it; a placeholder `PARTIAL` result needs no change to `determine_resume_point` but makes `--resume`
    print `status='PARTIAL'` and breaks `TestWebsiteSaveOrdering`. **Operator call.**
-5. **Running again with the same `--run-id` and no `--resume`** reaches the website stage with no guard (the script
-   checks only that a `--resume` directory exists), makes a second project and overwrites the saved result.
-   *(Found by the review's completeness lens; predates Session 275.)* **Small, operator call:** refuse when the
-   run's directory already holds a website result, or warn.
+5. **Closed (Session 330):** a new run refuses a `--run-id` whose folder already exists.
 6. **The docs.** `docs/wiki/model_project_constructor/Monitoring-and-Operations.md:48-49` still describes
    `FAILED_AT_WEBSITE` and the resume table as they were; `TROUBLESHOOTING.md` and `OPERATIONS.md` were updated in
    Session 275. Any commit that touches `docs/wiki/` publishes it, so it waits for a decision to publish.
@@ -1425,8 +1428,9 @@ the SDK level for both providers and through one shipped entry point, the intake
 prints the key. **Fix, small, one choice:** refuse such a key where each provider reads it, with the rule the website
 token now has (`validate_repo_token`'s regular expression is not specific to repository hosts and would move to a
 shared module), or hand the SDK an `http_client` that withholds the library's message (`RepoHttpClient` is the shape).
-Also measured, a different credential route: **`MPC_HOST_URL` with userinfo or a query token** is printed verbatim by
-`scripts/run_pipeline.py` and saved in `RepoTarget.json`; `redact_db_url` has no counterpart for it. **And a host
+Also measured, a different credential route: **`MPC_HOST_URL` with userinfo or a query token** was printed verbatim by
+`scripts/run_pipeline.py` and saved in `RepoTarget.json`; since Session 330 the script refuses it, but the website
+command's `--host-url` still takes one, and `redact_db_url` has no counterpart for it. **And a host
 that echoes request headers sends it back:** `httpx` turns userinfo in the host URL into `Authorization: Basic
 base64(user:password)`, which Session 274's scrub (`agents/website/_host_text.py`) does not remove, because it
 knows only the access token (a review skeptic reproduced it through a mock host that echoed its headers: `'authorization':

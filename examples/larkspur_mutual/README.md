@@ -84,10 +84,12 @@ second reviewer could not refute it, and I have not re-run it.
 
 **The interview and the pipeline**
 
-1. **No flag of `scripts/run_pipeline.py` takes an `IntakeReport` (ran: `--help` lists 12 flags).**
+1. **No flag of `scripts/run_pipeline.py` takes an `IntakeReport` (ran: `--help` lists 13 flags).**
    The routes that exist are the programmatic `run_pipeline` call, which this example uses; placing
-   an `IntakeReport` envelope in a checkpoint directory and using `--resume` (read); and `--llm both`,
-   which has a live model ask the questions while a YAML file supplies the answers (read).
+   an `IntakeReport` envelope in a checkpoint directory and using `--resume` (read), which since
+   Session 330 also needs `--llm data`: the folder has no saved choices, so they are given once, and
+   a report that is not the built-in example's is not a demonstration; and `--llm both`, which has a
+   live model ask the questions while a YAML file supplies the answers (read).
 2. **The terminal CLI cannot interview (ran: `model-intake-agent --anthropic` exits 2, "not shipped in
    Phase 3A").** The web UI is the only live interview. It keeps the report in its session database
    and serves it at `/sessions/{id}/report.json`; it does not export it as a file, so
