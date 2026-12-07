@@ -1,62 +1,79 @@
 #!/usr/bin/env python3
 """First end-to-end pipeline run.
 
-Drives the full Intake -> Data -> Website sequence using:
-  - Pre-built fixture data for the Intake and Data stages (no LLM needed)
-  - A FakeRepoClient that captures files in memory (no live host needed)
+Drives the full Intake -> Data -> Website sequence. The smallest run is a
+demonstration on the built-in example (``--demo``): the example interview and
+example data from tests/fixtures/, and a FakeRepoClient that keeps the project
+in memory, so no model, key or host is needed. See docs/tutorial.md for the
+full walkthrough.
 
-This is the recommended smoke test before graduating to live LLM calls
-and a real GitLab/GitHub host.  See docs/tutorial.md for the full
-walkthrough.
+A run's choices are saved beside its steps (``<checkpoint_dir>/<run_id>/
+run.choices.json``) before it starts, without any password, token or key.
+``--resume`` uses them: a choice left out is the saved one, and one given again
+must be the saved one, or the resume is refused before anything runs
+(readiness audit of 2026-12-04, finding B2).
 
 Usage
 -----
-    uv run python scripts/run_pipeline.py [OPTIONS]
+    uv run python scripts/run_pipeline.py --demo [OPTIONS]
+    uv run python scripts/run_pipeline.py --llm both --intake-fixture PATH [OPTIONS]
+    uv run python scripts/run_pipeline.py --resume RUN_ID [OPTIONS]
+
+A command that says none of --demo, --llm or --resume is refused.
 
 Options:
-    --run-id ID        Unique run identifier (default: auto-generated)
+    --run-id ID        Unique run identifier (default: a new one). A new run
+                       refuses an id that already has a folder.
     --host HOST        "gitlab" or "github" (default: MPC_HOST if set, else
                        gitlab). A --live run refuses a --host that differs
                        from MPC_HOST.
-    --checkpoint-dir   Where to write checkpoint envelopes
-                       (default: .orchestrator/checkpoints)
+    --checkpoint-dir   Where to write checkpoint envelopes (default:
+                       MPC_CHECKPOINT_DIR if set, else .orchestrator/checkpoints)
     --live             Use a real repo host instead of FakeRepoClient.
                        Requires GITLAB_TOKEN or GITHUB_TOKEN in the
                        environment (see .env.example), and for github
                        MPC_NAMESPACE: an organization, or your own username.
+    --demo             A demonstration: the built-in example interview, and
+                       with --llm none its example data too. A new run with
+                       --llm none or data needs it; --demo alone means
+                       --llm none; --demo --llm both is refused.
     --llm {none,data,both}
-                       Which stages use real Anthropic LLM calls.
-                       "none" (default): fixture data for intake AND data
-                                         (fastest, no API cost).
-                       "data": intake fixture + real Anthropic data agent
-                               (requires ANTHROPIC_API_KEY; ~$0.10-0.50/run
-                               depending on --model).
-                       "both": real Anthropic intake (scripted answers from
-                               --intake-fixture) + real Anthropic data
-                               agent (requires ANTHROPIC_API_KEY and
-                               --intake-fixture; ~$0.15-0.75/run).
+                       Which stages call a model.
+                       "none": the example interview and data (with --demo;
+                               fastest, no API cost).
+                       "data": the example interview + a real data agent
+                               (with --demo; ~$0.10-0.50/run depending on
+                               --model).
+                       "both": a real intake agent (scripted answers from
+                               --intake-fixture) + a real data agent
+                               (~$0.15-0.75/run).
     --intake-fixture PATH
                        YAML fixture supplying scripted answers for the
-                       intake interview. Required when --llm=both. See
-                       tests/fixtures/subrogation.yaml for the schema.
+                       intake interview. Required with --llm both and
+                       refused otherwise. See tests/fixtures/subrogation.yaml
+                       for the schema.
     --model ID         Claude model used by BOTH the intake and data
                        stages when --llm is "data" or "both" (default:
-                       claude-opus-4-7). Ignored when --llm=none.
+                       claude-opus-4-7). Refused with --llm none.
     --provider NAME    LLM provider for BOTH stages when --llm is "data" or
                        "both" (default: anthropic). Routes through each
-                       agent's make_llm_client factory. Ignored when
-                       --llm=none.
+                       agent's make_llm_client factory. Refused with
+                       --llm none.
     --db-url URL       SQLAlchemy URL for the data agent's database; use an
                        account that cannot write (the data agent also refuses
                        anything but a single read-only query). When omitted,
                        data quality checks are generated but not executed.
-                       Ignored when --llm=none.
+                       Refused with --llm none. A password or query value in
+                       it is never saved, so a resume that runs the data
+                       stage needs it again.
     --resume RUN_ID    Resume a previously checkpointed run from the first
-                       missing envelope on disk. Overrides --run-id with
-                       the resumed run's id. Reads
-                       <checkpoint_dir>/<RUN_ID>/ to determine where to
-                       pick up; rejects if the directory is missing or if
-                       the run is already complete. See
+                       missing envelope on disk, with the choices it was made
+                       with. Reads <checkpoint_dir>/<RUN_ID>/ to determine
+                       where to pick up; rejects if the directory is missing,
+                       if the run is already complete, or if a choice given
+                       differs from the saved one. A run made before runs
+                       kept their choices is given them once, and its saved
+                       content decides whether it is a demonstration. See
                        docs/planning/resume-from-checkpoint-plan.md §7.3.
 """
 
@@ -69,6 +86,7 @@ import sys
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Literal, NamedTuple
 
 # ---------------------------------------------------------------------------
 # Ensure the project root is on sys.path so this script works whether
@@ -89,6 +107,7 @@ from model_project_constructor.agents.website.governance_templates import (  # n
     CIHostConfig,
 )
 from model_project_constructor.orchestrator import (  # noqa: E402
+    STAGE_ORDER,
     CheckpointStore,
     MetricsRegistry,
     OrchestratorSettings,
@@ -109,7 +128,19 @@ from model_project_constructor.orchestrator.config import (  # noqa: E402
     validate_namespace,
 )
 from model_project_constructor.orchestrator.logging import _class_name  # noqa: E402
-from model_project_constructor.orchestrator.run_choices import checked_host_url  # noqa: E402
+from model_project_constructor.orchestrator.run_choices import (  # noqa: E402
+    FORMAT_VERSION,
+    ChoiceError,
+    FileChoice,
+    RunChoices,
+    checked_host_url,
+    conflict,
+    database_choice,
+    endpoint_differences,
+    file_choice,
+    model_endpoint,
+    parse_choices,
+)
 from model_project_constructor.schemas.v1.data import DataReport  # noqa: E402
 from model_project_constructor.schemas.v1.intake import IntakeReport  # noqa: E402
 from model_project_constructor.schemas.v1.repo import RepoTarget  # noqa: E402
@@ -239,7 +270,9 @@ def build_repo_target(host: str, *, host_url: str, namespace: str) -> RepoTarget
     )
 
 
-def build_data_runner(*, llm_mode: str, db_url: str | None, model: str, provider: str):
+def build_data_runner(
+    *, llm_mode: str, db_url: str | None, model: str | None, provider: str | None
+):
     """Return a DataRunner callable.
 
     In "none" mode, returns a closure that serves the fixture DataReport
@@ -262,7 +295,7 @@ def build_data_runner(*, llm_mode: str, db_url: str | None, model: str, provider
     from model_project_constructor_data_agent.factory import make_llm_client
 
     llm = make_llm_client(
-        provider,
+        provider or "anthropic",
         model=model,
         sql_dialect=sql_dialect_from_url(db_url) if db_url else None,
     )
@@ -339,7 +372,7 @@ def _draft_incomplete_from_exception(
 
 
 def build_intake_runner(
-    *, llm_mode: str, fixture_path: str | None, model: str, provider: str
+    *, llm_mode: str, fixture_path: str | None, model: str | None, provider: str | None
 ):
     """Return an IntakeRunner callable.
 
@@ -367,7 +400,7 @@ def build_intake_runner(
     )
 
     fixture = load_fixture(fixture_path)
-    llm = make_llm_client(provider, model=model)
+    llm = make_llm_client(provider or "anthropic", model=model)
     agent = IntakeAgent(llm=llm)
     stakeholder_id = fixture["stakeholder_id"]
     session_id = fixture["session_id"]
@@ -593,6 +626,368 @@ def _resolve_resume(
 
 
 # ---------------------------------------------------------------------------
+# A run's choices: saved when it starts, reused and held to on --resume
+# (readiness audit of 2026-12-04, finding B2; the operator's answer to Q4)
+# ---------------------------------------------------------------------------
+
+_INTAKE, _ADAPTER, _DATA, _WEBSITE = (stage.name for stage in STAGE_ORDER)
+
+#: The refusal for a command that names no run: the example is a demonstration, asked for by name.
+CHOOSE_A_RUN = (
+    "say what to run. The built-in example interview and data, as a demonstration: --demo. "
+    "A scripted interview with real model calls: --llm both --intake-fixture PATH. "
+    "To carry on a run that was saved: --resume RUN_ID."
+)
+
+
+class SavedContent(NamedTuple):
+    """What a run made before runs kept their choices holds, stage by stage."""
+
+    intake: Literal["none", "example", "real"]
+    data: Literal["none", "example", "real"]
+
+
+class Settled(NamedTuple):
+    """The choices this invocation runs with, and what it still has to do with them.
+
+    ``db_url`` is the address the data agent connects to (it may hold a password, so it is never
+    printed or saved); ``reused`` lists the saved choices a resumed run took because they were not
+    given again; ``save`` says whether the choices are written before the run (``"new"``: the run's
+    folder is made with them; ``"adopt"``: a run made before runs kept their choices gets them now).
+    """
+
+    choices: RunChoices
+    db_url: str | None
+    reused: tuple[str, ...]
+    save: Literal["new", "adopt"] | None
+
+
+def stages_to_run(resume_point: ResumePoint | None) -> frozenset[str]:
+    """The stages this invocation executes; the others are loaded from the run's saved steps."""
+    skipped = set(skipped_stages(resume_point))
+    return frozenset(stage.name for stage in STAGE_ORDER if stage.name not in skipped)
+
+
+def serves_example(llm: str, running: frozenset[str]) -> bool:
+    """Whether a stage that runs hands on the built-in example instead of doing its work."""
+    return (_INTAKE in running and llm in ("none", "data")) or (_DATA in running and llm == "none")
+
+
+def calls_model(llm: str, running: frozenset[str]) -> bool:
+    """Whether a stage that runs calls a model."""
+    return (_INTAKE in running and llm == "both") or (_DATA in running and llm in ("data", "both"))
+
+
+def saved_content(store: CheckpointStore, run_id: str) -> SavedContent:
+    """Whether a run's saved interview and data are the built-in example's, by their content."""
+
+    def kind(payload_type: str, example: IntakeReport | DataReport) -> str:
+        if not store.has(run_id, payload_type):
+            return "none"
+        saved = store.load_payload(run_id, payload_type).model_dump(mode="json")
+        return "example" if saved == example.model_dump(mode="json") else "real"
+
+    return SavedContent(
+        intake=kind("IntakeReport", load_intake_fixture()),  # type: ignore[arg-type]
+        data=kind("DataReport", load_data_fixture()),  # type: ignore[arg-type]
+    )
+
+
+def refuse_flags_with_no_effect(args: argparse.Namespace, llm: str) -> None:
+    """A flag this run would not read is refused, not ignored: it was given for a reason."""
+    if args.intake_fixture is not None and llm != "both":
+        raise ChoiceError(
+            f"--intake-fixture is read only by --llm both (the scripted interview), and this run "
+            f"is --llm {llm}: leave it out."
+        )
+    if llm == "none":
+        given = [
+            flag
+            for flag, value in (
+                ("--provider", args.provider),
+                ("--model", args.model),
+                ("--db-url", args.db_url),
+            )
+            if value is not None
+        ]
+        if given:
+            raise ChoiceError(
+                f"{', '.join(given)}: read only when a model is called (--llm data or both), and "
+                f"this run is --llm none. Leave {'it' if len(given) == 1 else 'them'} out."
+            )
+
+
+def check_demo(
+    *, demo: bool, llm: str, running: frozenset[str], content: SavedContent | None = None
+) -> None:
+    """The example is used only in a demonstration, and a demonstration is asked for by name.
+
+    ``content`` is what a run made before runs kept their choices already holds, judged by its
+    content (:func:`saved_content`); a new run holds nothing.
+    """
+    saved_example = content is not None and "example" in (content.intake, content.data)
+    if (
+        content is not None
+        and content.intake == "real"
+        and (content.data == "example" or (_DATA in running and llm == "none"))
+    ):
+        raise ChoiceError(
+            "this run holds a real interview, and its data is (or would be) the built-in "
+            "example's, which was not made from it: start a new run."
+        )
+    serves = serves_example(llm, running)
+    if (serves or saved_example) and not demo:
+        if saved_example:
+            raise ChoiceError(
+                "this run holds the built-in example (it is a demonstration): resume it with "
+                "--demo, or start a new run."
+            )
+        example = "interview and example data" if llm == "none" else "interview"
+        raise ChoiceError(
+            f"--llm {llm} uses the built-in example {example}, so it is a demonstration: say "
+            f"--demo. For a real run use --llm both --intake-fixture PATH."
+        )
+    if demo and not (serves or saved_example):
+        raise ChoiceError(
+            "--demo: nothing in this run is the built-in example, so it is not a demonstration. "
+            "Leave --demo out."
+        )
+
+
+def choices_from_flags(
+    args: argparse.Namespace, *, env: Mapping[str, str], cwd: Path, unstated: str
+) -> tuple[RunChoices, str | None]:
+    """The choices of a run that has none saved: what was given, and the defaults for the rest.
+
+    Returns them with the database address to connect to. ``unstated`` is the refusal for a
+    command that says neither ``--llm`` nor ``--demo``.
+    """
+    demo = bool(args.demo)
+    llm = args.llm
+    if llm is None:
+        if not demo:
+            raise ChoiceError(unstated)
+        llm = "none"
+    refuse_flags_with_no_effect(args, llm)
+    if demo and llm == "both":
+        raise ChoiceError(
+            "--demo runs the built-in example interview, and --llm both runs a scripted one: "
+            "choose one."
+        )
+    if llm == "both" and not args.intake_fixture:
+        raise ChoiceError("--llm both requires --intake-fixture")
+    live = bool(args.live)
+    host = resolve_host(args.host, live=live, env=env)
+    require_namespace_for_live_run(host, live=live, env=env)
+    provider = model = None
+    if llm != "none":
+        provider = args.provider or "anthropic"
+        model = args.model or PILOT_DEFAULT_MODEL
+    choices = RunChoices(
+        format_version=FORMAT_VERSION,
+        demo=demo,
+        llm=llm,
+        provider=provider,
+        model=model,
+        model_endpoint=None if provider is None else model_endpoint(provider, env),
+        intake_fixture=(
+            None if args.intake_fixture is None else file_choice(args.intake_fixture, cwd=cwd)
+        ),
+        database=None if args.db_url is None else database_choice(args.db_url, cwd=cwd),
+        host=host,
+        live=live,
+        host_url=resolve_host_url(host, env),
+        namespace=resolve_namespace(host, env),
+        inventory_from_intake=bool(args.inventory_from_intake),
+        curated_inventory=(
+            None if args.curated_inventory is None else file_choice(args.curated_inventory, cwd=cwd)
+        ),
+    )
+    return choices, args.db_url
+
+
+def _absolute(raw: str | os.PathLike[str], cwd: Path) -> str:
+    path = Path(raw).expanduser()
+    return str((path if path.is_absolute() else cwd / path).resolve())
+
+
+def merge_saved(
+    saved: RunChoices,
+    args: argparse.Namespace,
+    *,
+    env: Mapping[str, str],
+    cwd: Path,
+    running: frozenset[str],
+) -> tuple[str | None, tuple[str, ...]]:
+    """Hold a resumed run to the choices it was made with.
+
+    A choice given again must be the saved one; a choice left out is the saved one. Returns the
+    database address to connect to and the saved choices that were taken because they were not
+    given. Raises :class:`ChoiceError`. A file is compared by path always, and by content only when
+    a stage that reads it runs; the settings a model library reads by itself only when a stage that
+    calls a model runs.
+    """
+    reused: list[str] = []
+
+    def switch(name: str, given: bool | None, kept: bool) -> None:
+        if given is None:
+            if kept:
+                reused.append(f"--{name}")
+            return
+        if given != kept:
+            said = f"--{name}" if given else f"--no-{name}"
+            made = "with" if kept else "without"
+            raise ChoiceError(
+                f"{said} was given, but the run was made {made} --{name}. A resumed run keeps the "
+                f"choices it was made with: leave it out to use the saved one, or start a new run "
+                f"(a new --run-id) to choose again."
+            )
+
+    def same(flag: str, given: str | None, kept: str | None) -> None:
+        if given is None:
+            if kept is not None:
+                reused.append(f"{flag} {kept}")
+            return
+        if given != kept:
+            raise conflict(flag, saved=kept, given=given)
+
+    def same_file(flag: str, given: str | os.PathLike[str] | None, kept: FileChoice | None) -> None:
+        if given is None:
+            if kept is not None:
+                reused.append(f"{flag} {kept.path}")
+            return
+        path = _absolute(given, cwd)
+        if kept is None or path != kept.path:
+            raise conflict(flag, saved=None if kept is None else kept.path, given=path)
+
+    def same_setting(name: str, read, kept: str, default: str) -> None:
+        raw = env.get(name, "")
+        if not raw.strip():
+            if kept != default:
+                reused.append(f"{name}={kept}")
+            return
+        now = read(raw)
+        if now != kept:
+            raise conflict(name, saved=kept, given=now)
+
+    switch("demo", args.demo, saved.demo)
+    same("--llm", args.llm, saved.llm)
+    refuse_flags_with_no_effect(args, saved.llm)
+    same("--provider", args.provider, saved.provider)
+    same("--model", args.model, saved.model)
+    same_file("--intake-fixture", args.intake_fixture, saved.intake_fixture)
+    switch("live", args.live, saved.live)
+    same("--host", args.host, saved.host)
+    # A live run still refuses an ``MPC_HOST`` that names another host than the saved one.
+    resolve_host(saved.host, live=saved.live, env=env)
+    same_setting(
+        "MPC_HOST_URL",
+        checked_host_url,
+        saved.host_url,
+        REPO_PLATFORMS[saved.host].default_api_url,
+    )
+    same_setting(
+        "MPC_NAMESPACE",
+        lambda raw: validate_namespace(raw.strip()),
+        saved.namespace,
+        resolve_namespace(saved.host, {}),
+    )
+    switch("inventory-from-intake", args.inventory_from_intake, saved.inventory_from_intake)
+    same_file("--curated-inventory", args.curated_inventory, saved.curated_inventory)
+
+    for stage, flag, kept in (
+        (_INTAKE, "--intake-fixture", saved.intake_fixture),
+        (_ADAPTER, "--curated-inventory", saved.curated_inventory),
+    ):
+        if stage in running and kept is not None:
+            reason = kept.changed()
+            if reason is not None:
+                raise ChoiceError(
+                    f"{flag}: {reason}. A resumed run reads the file it was made with: put it "
+                    f"back, or start a new run."
+                )
+    if calls_model(saved.llm, running):
+        differences = endpoint_differences(
+            saved.model_endpoint or {}, model_endpoint(saved.provider or "", env)
+        )
+        if differences:
+            raise ChoiceError(" ".join(differences))
+
+    db = saved.database
+    if args.db_url is not None:
+        given = database_choice(args.db_url, cwd=cwd)
+        if db is None or not db.same_place(given):
+            raise conflict(
+                "--db-url", saved=None if db is None else db.describe(), given=given.describe()
+            )
+        return args.db_url, tuple(reused)
+    if db is None or _DATA not in running:
+        return None, tuple(reused)
+    if db.withheld:
+        raise ChoiceError(
+            f"the run was made with --db-url {db.describe()}. A password or a query value is "
+            f"never saved, so a resume that runs the data stage needs --db-url again (the same "
+            f"database)."
+        )
+    reused.append(f"--db-url {db.describe()}")
+    return db.url, tuple(reused)
+
+
+def settle_choices(
+    args: argparse.Namespace,
+    *,
+    store: CheckpointStore,
+    run_id: str,
+    resume_point: ResumePoint | None,
+    env: Mapping[str, str],
+    cwd: Path,
+) -> Settled:
+    """The choices this invocation runs with: the saved ones for a resumed run, else the flags'.
+
+    Raises :class:`ConfigError` (the caller turns it into a usage error) before anything is built,
+    written or called.
+    """
+    running = stages_to_run(resume_point)
+    if resume_point is None:
+        choices, db_url = choices_from_flags(args, env=env, cwd=cwd, unstated=CHOOSE_A_RUN)
+        check_demo(demo=choices.demo, llm=choices.llm, running=running)
+        return Settled(choices, db_url, (), "new")
+
+    text = store.load_choices_text(run_id)
+    if text is not None:
+        saved = parse_choices(text)
+        db_url, reused = merge_saved(saved, args, env=env, cwd=cwd, running=running)
+        return Settled(saved, db_url, reused, None)
+
+    # A run made before runs kept their choices (or one stopped before its first step was saved).
+    content = saved_content(store, run_id)
+    if content.intake != "none" and _INTAKE in running:
+        raise ChoiceError(
+            f"run {run_id!r} holds an interview that did not finish, and it was made before runs "
+            f"kept their choices, so how that interview was made is not known: start a new run."
+        )
+    unstated = (
+        f"run {run_id!r} was made before runs kept their choices: say once how to carry it on, "
+        f"and they are saved with it. The built-in example: --demo (and --llm data for a real "
+        f"data agent). A real interview: --llm data, or --llm both --intake-fixture PATH."
+    )
+    choices, db_url = choices_from_flags(args, env=env, cwd=cwd, unstated=unstated)
+    check_demo(demo=choices.demo, llm=choices.llm, running=running, content=content)
+    return Settled(choices, db_url, (), "adopt")
+
+
+def _not_run(stage: str):
+    """The runner for a stage this invocation loads instead of running: it must never be called."""
+
+    def runner(*_args, **_kwargs):
+        raise RuntimeError(
+            f"the {stage} stage is loaded from the run's saved steps and must not run again"
+        )
+
+    return runner
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -602,8 +997,11 @@ def main() -> None:
     )
     parser.add_argument(
         "--run-id",
-        default=f"run_{uuid.uuid4().hex[:8]}",
-        help="Unique run identifier (default: auto-generated)",
+        default=None,
+        help=(
+            "Unique run identifier (default: a new one, run_<8 hex digits>). A new run "
+            "refuses an id that already has a folder: carry that run on with --resume."
+        ),
     )
     parser.add_argument(
         "--host",
@@ -626,7 +1024,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--live",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
             "Use a real repo host (requires host token in env, and for github "
             "MPC_NAMESPACE: an organization, or your own username)"
@@ -637,17 +1036,19 @@ def main() -> None:
         action=argparse.BooleanOptionalAction,
         default=None,
         help=(
-            "Run the demonstration: the built-in example interview and example data "
-            "(tests/fixtures/) instead of a real interview"
+            "Run a demonstration on the built-in example interview (and, unless --llm data, "
+            "its example data) from tests/fixtures/. A new run with --llm none or data needs "
+            "it; --demo alone means --llm none."
         ),
     )
     parser.add_argument(
         "--llm",
         choices=["none", "data", "both"],
-        default="none",
+        default=None,
         help=(
-            "Which stages use real Anthropic LLM calls "
-            "(default: none = fixture data)"
+            "Which stages call a model: none (the example interview and data; with --demo), "
+            "data (the example interview and a real data agent; with --demo), or both (a "
+            "scripted interview from --intake-fixture and a real data agent)"
         ),
     )
     parser.add_argument(
@@ -655,24 +1056,24 @@ def main() -> None:
         default=None,
         help=(
             "YAML fixture supplying scripted intake answers "
-            "(required when --llm=both; ignored otherwise)"
+            "(required with --llm both, refused otherwise)"
         ),
     )
     parser.add_argument(
         "--model",
-        default=PILOT_DEFAULT_MODEL,
+        default=None,
         help=(
             "Claude model for the intake AND data agents when --llm is "
             "'data' or 'both' (default: claude-opus-4-7, the pilot-quality "
-            "default; ignored when --llm=none)"
+            "default; refused with --llm none)"
         ),
     )
     parser.add_argument(
         "--provider",
-        default="anthropic",
+        default=None,
         help=(
             "LLM provider for the intake AND data agents when --llm is "
-            "'data' or 'both' (default: anthropic; ignored when --llm=none). "
+            "'data' or 'both' (default: anthropic; refused with --llm none). "
             "Routes through each agent's make_llm_client factory."
         ),
     )
@@ -684,7 +1085,8 @@ def main() -> None:
             "cannot write (the data agent also refuses anything but a single "
             "read-only query) "
             "(default: None = quality checks generated but not executed; "
-            "ignored when --llm=none)"
+            "refused with --llm none). A password or query value in it is never "
+            "saved, so a resume that runs the data stage must be given it again"
         ),
     )
     parser.add_argument(
@@ -693,13 +1095,16 @@ def main() -> None:
         metavar="RUN_ID",
         help=(
             "Resume the previously-checkpointed run RUN_ID from the first "
-            "missing envelope on disk. Overrides --run-id. Rejects if the "
-            "checkpoint directory is missing or the run is already complete."
+            "missing envelope on disk, with the choices it was made with: a "
+            "choice left out is the saved one, and one given again must match "
+            "it. Rejects if the checkpoint directory is missing or the run is "
+            "already complete."
         ),
     )
     parser.add_argument(
         "--inventory-from-intake",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
             "Derive a DataSourceInventory from the intake interview "
             "transcript (IntakeReport.qa_pairs) and pass it to the data "
@@ -724,114 +1129,170 @@ def main() -> None:
     args = parser.parse_args()
     if args.checkpoint_dir is None:
         args.checkpoint_dir = default_checkpoint_dir()
-
-    # Fail fast: --llm both requires --intake-fixture.
-    if args.llm == "both" and not args.intake_fixture:
-        parser.error("--llm both requires --intake-fixture")
-
-    # One host for the whole run (banner, repo target, CI manifest, token, adapter):
-    # settled here, before anything is built or any checkpoint is written.
-    try:
-        args.host = resolve_host(args.host, live=args.live)
-        require_namespace_for_live_run(args.host, live=args.live)
-        host_url = resolve_host_url(args.host)
-        namespace = resolve_namespace(args.host)
-    except ConfigError as exc:
-        parser.error(str(exc))
+    if args.resume is not None and args.run_id is not None and args.run_id != args.resume:
+        parser.error(
+            f"--run-id {args.run_id} and --resume {args.resume} name two runs: give one of them."
+        )
+    run_id = args.resume or args.run_id or f"run_{uuid.uuid4().hex[:8]}"
 
     # --- Resume resolution (Phase 3 of resume-from-checkpoint-plan.md) ---
-    # When --resume is set, override the auto-generated run_id with the
-    # resumed run's id (plan §11 risk #3) BEFORE the banner prints. The
-    # helper exits the process for S0/already_complete/inconsistent paths.
+    # Settled first, so a missing, inconsistent, finished or failed run is reported as such
+    # before its choices are compared. The helper exits the process for those paths.
     resume_point: ResumePoint | None = None
-    if args.resume:
-        args.run_id = args.resume
-        resume_point = _resolve_resume(args.checkpoint_dir, args.resume)
+    if args.resume is not None:
+        resume_point = _resolve_resume(args.checkpoint_dir, run_id)
+    elif (args.checkpoint_dir / run_id).exists():
+        parser.error(
+            f"run {run_id!r} already exists in {args.checkpoint_dir}: carry it on with "
+            f"--resume {run_id}, or choose another --run-id."
+        )
+    running = stages_to_run(resume_point)
+
+    # One set of choices for the whole run (banner, stages, repo target, CI manifest, token,
+    # adapter): settled here, before anything is built, written or called.
+    store = CheckpointStore(args.checkpoint_dir)
+    try:
+        settled = settle_choices(
+            args,
+            store=store,
+            run_id=run_id,
+            resume_point=resume_point,
+            env=os.environ,
+            cwd=Path.cwd(),
+        )
+    except ConfigError as exc:
+        parser.error(str(exc))
+    choices = settled.choices
 
     # --- Banner ---
-    mode = "LIVE" if args.live else "FAKE (dry run)"
-    if args.llm == "none":
+    mode = "LIVE" if choices.live else "FAKE (dry run)"
+    if choices.llm == "none":
         llm_label = "fixture"
-    elif args.llm == "data":
-        llm_label = f"data={args.model}"
+    elif choices.llm == "data":
+        llm_label = f"data={choices.model} ({choices.provider})"
     else:
-        llm_label = f"intake+data={args.model}"
+        llm_label = f"intake+data={choices.model} ({choices.provider})"
     print(f"\n{'=' * 60}")
     print("  Model Project Constructor — End-to-End Pipeline Run")
-    print(f"  Mode: {mode}  |  Host: {args.host}  |  LLM: {llm_label}")
+    print(f"  Mode: {mode}  |  Host: {choices.host}  |  LLM: {llm_label}")
+    if choices.demo:
+        example = "interview and data" if choices.llm == "none" else "interview"
+        print(f"  DEMONSTRATION: the built-in example {example}, not a real one")
     if resume_point is not None:
-        print(f"  Run ID: {args.run_id}  (RESUMED from: {resume_point})")
+        print(f"  Run ID: {run_id}  (RESUMED from: {resume_point})")
         skipped = skipped_stages(resume_point)
         if skipped:
             print(f"  Skipping: {', '.join(skipped)}")
     else:
-        print(f"  Run ID: {args.run_id}")
+        print(f"  Run ID: {run_id}")
+    if settled.reused:
+        print("  Saved choices used (not given this time):")
+        for item in settled.reused:
+            print(f"    {item}")
+    if settled.save == "adopt" and resume_point is not None:
+        print("  This run was made before runs kept their choices: the ones given now are saved.")
     print(f"{'=' * 60}\n")
 
-    # --- Load fixture data ---
-    print("[1/5] Loading fixture data...")
-    if args.llm == "both":
-        print(f"      Intake: real Anthropic (model={args.model}, "
-              f"scripted answers from {args.intake_fixture})")
+    # --- What each stage does ---
+    print("[1/5] Stages...")
+    if _INTAKE not in running:
+        print("      Intake: saved with the run (not run again)")
+    elif choices.llm == "both":
+        assert choices.intake_fixture is not None
+        print(
+            f"      Intake: real {choices.provider} (model={choices.model}, "
+            f"scripted answers from {choices.intake_fixture.path})"
+        )
     else:
         intake_preview = load_intake_fixture()
-        print(f"      Intake: {intake_preview.model_solution.target_variable} "
-              f"({intake_preview.model_solution.model_type}) [fixture]")
-    if args.llm == "none":
+        print(
+            f"      Intake: {intake_preview.model_solution.target_variable} "
+            f"({intake_preview.model_solution.model_type}) [example]"
+        )
+    if _DATA not in running:
+        print("      Data:   saved with the run (not run again)")
+    elif choices.llm == "none":
         data_preview = load_data_fixture()
-        print(f"      Data:   {len(data_preview.primary_queries)} queries "
-              f"(fixture), "
-              f"{len(data_preview.confirmed_expectations)} confirmed expectations")
+        print(
+            f"      Data:   {len(data_preview.primary_queries)} queries "
+            f"(example), "
+            f"{len(data_preview.confirmed_expectations)} confirmed expectations"
+        )
     else:
-        print(f"      Data:   real Anthropic "
-              f"(model={args.model}, "
-              f"db={'connected' if args.db_url else 'disconnected'})")
+        database = (
+            choices.database.describe()
+            if choices.database is not None
+            else "none (quality checks written, not run)"
+        )
+        print(f"      Data:   real {choices.provider} (model={choices.model}, db={database})")
 
     # --- Build config ---
     print("[2/5] Building pipeline config...")
-    repo_target = build_repo_target(args.host, host_url=host_url, namespace=namespace)
+    repo_target = build_repo_target(
+        choices.host, host_url=choices.host_url, namespace=choices.namespace
+    )
     config = PipelineConfig(
-        run_id=args.run_id,
+        run_id=run_id,
         repo_target=repo_target,
         checkpoint_dir=args.checkpoint_dir,
         resume_from=resume_point,
-        inventory_from_intake=args.inventory_from_intake,
-        curated_inventory_path=args.curated_inventory,
+        inventory_from_intake=choices.inventory_from_intake,
+        curated_inventory_path=(
+            None if choices.curated_inventory is None else Path(choices.curated_inventory.path)
+        ),
     )
     print(f"      Target: {repo_target.namespace} on {repo_target.host_url}")
     print(f"      Checkpoints: {config.checkpoint_dir}")
 
-    # --- Build runners ---
+    # --- Build runners --- (only for the stages that run: a loaded stage needs no model client,
+    # key or database)
     print("[3/5] Wiring runners...")
     website_runner, fake_client = build_website_runner(
-        host=args.host,
-        live=args.live,
-        host_url=host_url,
+        host=choices.host,
+        live=choices.live,
+        host_url=choices.host_url,
     )
     metrics = MetricsRegistry()
 
     intake_runner = instrument(
         build_intake_runner(
-            llm_mode=args.llm,
-            fixture_path=args.intake_fixture,
-            model=args.model,
-            provider=args.provider,
-        ),
+            llm_mode=choices.llm,
+            fixture_path=None if choices.intake_fixture is None else choices.intake_fixture.path,
+            model=choices.model,
+            provider=choices.provider,
+        )
+        if _INTAKE in running
+        else _not_run(_INTAKE),
         name="intake", config=config, metrics=metrics,
     )
     data_runner = instrument(
         build_data_runner(
-            llm_mode=args.llm,
-            db_url=args.db_url,
-            model=args.model,
-            provider=args.provider,
-        ),
+            llm_mode=choices.llm,
+            db_url=settled.db_url,
+            model=choices.model,
+            provider=choices.provider,
+        )
+        if _DATA in running
+        else _not_run(_DATA),
         name="data", config=config, metrics=metrics,
     )
     website_runner_instrumented = instrument(
         website_runner, name="website", config=config, metrics=metrics,
     )
     print("      Runners ready.")
+
+    # --- Save the choices --- (last, so a refusal or a failure to build leaves nothing behind)
+    if settled.save is not None:
+        try:
+            saved_at = store.save_choices(run_id, choices, new_run=settled.save == "new")
+        except FileExistsError:
+            print(
+                f"Run {run_id!r} was started by something else while this one was setting up. "
+                f"Nothing was run.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        print(f"      Choices saved: {saved_at}")
 
     # --- Run pipeline ---
     print("[4/5] Running pipeline...")
@@ -864,7 +1325,7 @@ def main() -> None:
               f"({latency.count} call(s))")
 
     # Show checkpoint files
-    checkpoint_dir = config.checkpoint_dir / args.run_id
+    checkpoint_dir = config.checkpoint_dir / run_id
     if checkpoint_dir.exists():
         files = sorted(checkpoint_dir.iterdir())
         print(f"\n  Checkpoints ({checkpoint_dir}):")

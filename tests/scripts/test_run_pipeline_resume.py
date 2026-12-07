@@ -372,6 +372,9 @@ def test_main_threads_resume_from_into_pipeline_config(
             "run_pipeline.py",
             "--resume",
             run_id,
+            # The seeded interview is the built-in example and the run has no saved choices (it
+            # stands for one made before runs kept them), so it is resumed as a demonstration.
+            "--demo",
             "--checkpoint-dir",
             str(checkpoint_root),
         ],
@@ -389,3 +392,5 @@ def test_main_threads_resume_from_into_pipeline_config(
     out = capsys.readouterr().out
     assert "RESUMED from: data" in out
     assert "Skipping: intake, intake_to_data_adapter" in out
+    # The choices it was given are saved with it, so the next resume needs none of them.
+    assert (run_dir / "run.choices.json").is_file()
