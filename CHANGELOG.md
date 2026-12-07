@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — the guides say what the restart fix and its review actually do (audit B2 review)
+- **Change:** The review's documentation findings. `OPERATIONS.md`: §2 says the query string is kept only as a salted digest (not parameter names); §4.4 says `--intake-fixture` is refused, not ignored, without `--llm both`; the §5.1 table says a different query string counts as another database and that a model address is compared by scheme, host, port and path only. `docs/tutorial.md`: `--llm` has no default (`--demo` alone means `none`); 6d says which wrong splits the script can and cannot see, and that it does not repeat a refused address; Step 7 says the same of the model addresses and that a complete run exits 0 (it said non-zero, pre-existing); the Step 3 sample lists 40 files, as a run does; `MPC_HOST_URL` and `MPC_NAMESPACE` with an `@` are refused unprinted. `TROUBLESHOOTING.md`: the adoption row quotes the message the script prints, and two rows are added (a database whose query string differs; a host address or namespace holding a credential).
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** every quoted message checked against a real run of the script; the tests that read these guides pass (139).
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — a refused database says when only its query string differs; an endpoint path holding an @ keeps its host (audit B2 review)
 - **Change:** Found by the real smoke run of the previous fix: a resume given a `--db-url` whose query string named another server was refused with two identical descriptions (the query string is not shown) and advised leaving `--db-url` out, which is itself refused when the address was withheld. `scripts/run_pipeline.py` `database_conflict` now says the query string differs when that is the only difference, and offers 'leave it out' only for an address that was saved whole. `run_choices._address_only` keeps the scheme, host and port of an http(s) model-endpoint address whose path holds an `@` (path shown as `/…`) instead of calling the whole address unreadable, so a switch of gateway is still refused. Tests pin both wordings.
 - **Commit/PR:** this commit

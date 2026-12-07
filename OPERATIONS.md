@@ -68,9 +68,9 @@ run starts, and never rewritten: whether the run is a demonstration, which
 stages call a model (`llm`), the provider, model and the settings the model
 library reads by itself, the interview script and curated inventory (each as
 an absolute path and a SHA-256), the database (as its parts: driver, user
-name, host, port, database and the names of its query parameters, never a
-password or a query value), the host, `live`, the host address and the
-namespace. No token, key or password is in it. `--resume` holds the run to it
+name, host, port and database; its query string only as a salted scrypt
+digest, never a password, a query value or a parameter name), the host,
+`live`, the host address and the namespace. No token, key or password is in it. `--resume` holds the run to it
 (§5.1). It is not an envelope, and `CheckpointStore.list_payload_types` does
 not list it.
 
@@ -366,7 +366,7 @@ Flags:
 - `--llm {none,data,both}` — `none` runs the fixture pipeline, `data`
   runs B1 (real data only), `both` runs B2 (real intake + real data).
 - `--intake-fixture PATH` — required when `--llm=both`. YAML fixture
-  supplying scripted answers and stakeholder/session identity. Ignored
+  supplying scripted answers and stakeholder/session identity. Refused
   otherwise.
 - `--model ID` — overrides the Anthropic model for BOTH the intake
   and data agents. Default is `claude-opus-4-7`. Other options include
@@ -442,8 +442,8 @@ What is compared only when it is used:
 | Saved | When it is checked | Refused when |
 |---|---|---|
 | `--intake-fixture`, `--curated-inventory` (path and SHA-256) | the path always; the content when the intake stage (the adapter stage, for the inventory) runs again | the file is missing or edited |
-| `--db-url` (its parts) | when the data stage runs again and the address held a password or query value | `--db-url` is not given again, or names another database |
-| `ANTHROPIC_BASE_URL`; `AWS_REGION` (or `AWS_DEFAULT_REGION`), `ANTHROPIC_BEDROCK_MANTLE_BASE_URL`, `AWS_PROFILE` | when a stage that calls a model runs again | the shell's value differs (the model library reads it by itself, so the saved one cannot be handed to it) |
+| `--db-url` (its parts, and a digest of its query string) | when the data stage runs again and the address held a password or a query string | `--db-url` is not given again, or names another database (a different query string counts: it can name the server) |
+| `ANTHROPIC_BASE_URL`; `AWS_REGION` (or `AWS_DEFAULT_REGION`), `ANTHROPIC_BEDROCK_MANTLE_BASE_URL`, `AWS_PROFILE` | when a stage that calls a model runs again | the shell names another region or profile, or another address: its scheme, host, port or path (the model library reads it by itself, so the saved one cannot be handed to it). A user name, password, query or fragment in an address, and a path holding an `@`, are neither saved nor compared, so a change there is not seen |
 
 A stage that is loaded rather than run gets no runner built, so it needs no
 model client, key or database. Keys and tokens are never saved; the shell

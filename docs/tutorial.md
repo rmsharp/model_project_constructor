@@ -303,9 +303,11 @@ Before the run starts, its choices are saved beside its steps in `run.choices.js
     run.choices.json (347 bytes)
 
   Generated project: https://fake.host.test/data-science/model-drafts/subrogation-pilot
-  Files (38):
+  Files (40):
     .gitignore
     .gitlab-ci.yml
+    .pre-commit-config.yaml
+    LICENSE
     README.md
     analysis/01_business_understanding.qmd
     ...
@@ -318,7 +320,7 @@ Before the run starts, its choices are saved beside its steps in `run.choices.js
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--demo` | off | A demonstration on the built-in example. A new run with `--llm none` or `--llm data` needs it, and `--demo` alone means `--llm none`. `--demo --llm both` is refused. |
-| `--llm none\|data\|both` | none | Which stages call a model (Step 6). `none` and `data` serve the example interview, so they need `--demo`. |
+| `--llm none\|data\|both` | — (`--demo` alone means `none`) | Which stages call a model (Step 6). `none` and `data` serve the example interview, so they need `--demo`. |
 | `--run-id ID` | A new one | Unique identifier for this run. A new run refuses an id whose folder already exists: carry that run on with `--resume`. |
 | `--host gitlab\|github` | `MPC_HOST` if set, else `gitlab` | Target host platform. A `--live` run refuses a `--host` that differs from `MPC_HOST`. |
 | `--checkpoint-dir PATH` | `MPC_CHECKPOINT_DIR` if set, else `.orchestrator/checkpoints` | Where checkpoint envelopes and the run's choices are written |
@@ -472,7 +474,7 @@ usage: run_pipeline.py [-h] ...
 run_pipeline.py: error: MPC_NAMESPACE must be a group path, not a URL; got 'https://gitlab.com/rmsharp-modelpilot'. Use the path only, e.g. 'rmsharp-modelpilot' instead of 'https://gitlab.com/rmsharp-modelpilot'.
 ```
 
-`MPC_HOST_URL` is an address only: one carrying a user name, password, query or fragment is refused the same way, without being printed, because the host's token belongs in `GITLAB_TOKEN` or `GITHUB_TOKEN`.
+`MPC_HOST_URL` is an http or https address only: one carrying a user name, password, query or fragment, or any `@` (`oauth2:TOKEN@host` has no `//`), is refused the same way, without being printed, because the host's token belongs in `GITLAB_TOKEN` or `GITHUB_TOKEN`. An `MPC_NAMESPACE` holding an `@` is refused without being printed too.
 
 For self-hosted GitLab or GitHub Enterprise, set the host URL for your platform:
 
@@ -559,7 +561,7 @@ uv run python scripts/run_pipeline.py \
     --run-id run_b1_db_$(date +%s)
 ```
 
-The URL follows SQLAlchemy syntax (`postgresql://user:pass@host/db`, `sqlite:///path`, etc.). The run's saved choices keep only where the database is: a password or a query value is never written to disk, so a resume that runs the data stage again must be given `--db-url` again (Step 7). An `@` or `:` inside a user name or password must be written `%40` or `%3A`, and a `$VARIABLE` must be expanded first; the script refuses one it would split in the wrong place. When connected, the `DataReport.confirmed_expectations` field will be populated based on real query results instead of the standard "database unreachable" line. `ReadOnlyDB`, which runs the quality checks, refuses anything but one `SELECT`, `WITH` or `VALUES` statement (a refused check is reported as an error and is not run) and opens the connection read-only on SQLite, PostgreSQL, MySQL and MariaDB. That narrows what a model-written query can do; it does not replace an account that cannot write, so connect one. It is stricter than SQL requires on purpose: a column or alias spelled like a keyword (`set`, `do`, `use`, `load`, `call`) has to be quoted, and it cannot stop an expensive `SELECT`. Scope B-1 deliberately defaults to disconnected — the pilot's goal is to prove Claude's query generation, not debug SQL connectivity at the same time.
+The URL follows SQLAlchemy syntax (`postgresql://user:pass@host/db`, `sqlite:///path`, etc.). The run's saved choices keep only where the database is: a password or a query string is never written to disk (the query string is kept only as a salted digest, to compare), so a resume that runs the data stage again must be given `--db-url` again (Step 7). An `@` or `:` inside a user name or password must be written `%40` or `%3A`, and a `$VARIABLE` must be expanded first. The script refuses an address it can see would be split in the wrong place (an unencoded `@`, or one SQLAlchemy cannot read), without repeating it, but it cannot see every one: an unencoded `:` in a user name is read as the start of the password. When connected, the `DataReport.confirmed_expectations` field will be populated based on real query results instead of the standard "database unreachable" line. `ReadOnlyDB`, which runs the quality checks, refuses anything but one `SELECT`, `WITH` or `VALUES` statement (a refused check is reported as an error and is not run) and opens the connection read-only on SQLite, PostgreSQL, MySQL and MariaDB. That narrows what a model-written query can do; it does not replace an account that cannot write, so connect one. It is stricter than SQL requires on purpose: a column or alias spelled like a keyword (`set`, `do`, `use`, `load`, `call`) has to be quoted, and it cannot stop an expensive `SELECT`. Scope B-1 deliberately defaults to disconnected — the pilot's goal is to prove Claude's query generation, not debug SQL connectivity at the same time.
 
 ### 6e: Scripted-answers intake (`--llm both`, Scope B-2)
 
@@ -628,8 +630,8 @@ anything runs and the run's folder is left as it was. To choose again,
 start a new run with a new `--run-id`. Four things are not simply reused:
 
 - **A database password.** The saved choices keep where the database is,
-  never a password or a query value. When the data stage runs again, give
-  `--db-url` again (the same database).
+  never a password or a query string. When the data stage runs again, give
+  `--db-url` again (the same database, with the same query string).
 - **A file's content.** `--intake-fixture` and `--curated-inventory` are
   saved as a path and a checksum. When the stage that reads one runs
   again, an edited or missing file is refused.
@@ -637,8 +639,11 @@ start a new run with a new `--run-id`. Four things are not simply reused:
   `ANTHROPIC_BASE_URL` (Anthropic), or `AWS_REGION` / `AWS_DEFAULT_REGION`,
   `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` and `AWS_PROFILE` (Bedrock), from the
   shell by itself. When a stage that calls a model runs again, a shell where
-  one of them differs from the saved value is refused: set it back. (OpenCode
-  keeps its routing in its own configuration, which is not checked.)
+  one of them names another region, profile or address (scheme, host, port
+  and path) is refused: set it back. A user name, password, query or
+  fragment in an address is not saved, so a change there is not seen.
+  (OpenCode keeps its routing in its own configuration, which is not
+  checked.)
 - **Keys and tokens.** They are never saved: the shell must still hold them.
 
 A run made before runs kept their choices has no `run.choices.json`. Say
@@ -649,10 +654,11 @@ decided by what it holds, not by what you say, and a run whose interview did
 not finish cannot be carried on this way: start a new one.
 
 `--resume` uses the resumed run's id; a different `--run-id` beside it is
-refused. If the checkpoint directory is missing, the run is already
-complete, or the envelopes on disk are inconsistent (a successor without its
-predecessor), the script exits with a friendly message and a non-zero exit
-code instead of silently starting fresh.
+refused. If the checkpoint directory is missing or the envelopes on disk are
+inconsistent (a successor without its predecessor), the script exits with a
+friendly message and a non-zero exit code instead of silently starting
+fresh. A run that is already complete is not run again: the script prints
+its result's address and exits 0.
 
 For the full case-by-case behavior (what counts as "already complete",
 how to retry a `FAILED` website stage, how to recover from manual
