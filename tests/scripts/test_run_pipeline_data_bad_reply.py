@@ -122,6 +122,7 @@ def test_an_unassemblable_reply_is_a_failed_data_stage_and_none_of_it_is_quoted(
             [
                 sys.executable,
                 str(SCRIPT),
+                "--demo",
                 "--llm",
                 "data",
                 "--checkpoint-dir",

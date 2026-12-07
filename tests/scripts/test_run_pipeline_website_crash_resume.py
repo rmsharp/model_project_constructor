@@ -185,7 +185,7 @@ def _env(host: Host) -> dict[str, str]:
 
 
 def _argv(checkpoints: Path, *extra: str) -> list[str]:
-    return ["--live", "--host", "gitlab", "--checkpoint-dir", str(checkpoints), *extra]
+    return ["--demo", "--live", "--host", "gitlab", "--checkpoint-dir", str(checkpoints), *extra]
 
 
 def _run(host: Host, args: list[str], bug: str = "") -> subprocess.CompletedProcess[str]:
@@ -480,7 +480,7 @@ def test_a_github_creation_reply_of_the_wrong_shape_is_a_repository_error_and_re
         env.update(
             MPC_HOST="github", MPC_HOST_URL=server.url, GITHUB_TOKEN=TOKEN, MPC_NAMESPACE="acme"
         )
-        base = [sys.executable, str(SCRIPT), "--live", "--host", "github"]
+        base = [sys.executable, str(SCRIPT), "--demo", "--live", "--host", "github"]
         base += ["--checkpoint-dir", str(checkpoints)]
         failed = subprocess.run(
             [*base, "--run-id", RUN_ID], cwd=REPO_ROOT, env=env, capture_output=True,
@@ -504,4 +504,6 @@ def test_a_github_creation_reply_of_the_wrong_shape_is_a_repository_error_and_re
         )
         assert resumed.returncode == 2, resumed.stdout + resumed.stderr
         assert "RESUMED from" not in resumed.stdout + resumed.stderr
+        # Refused for the saved FAILED result, not for any other reason a resume can be refused.
+        assert "to retry the website stage" in resumed.stderr
         assert len([1 for m, p in posts if m == "POST" and p.endswith("/repos")]) == 1

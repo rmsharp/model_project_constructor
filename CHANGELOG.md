@@ -16,6 +16,12 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-07 · [ad hoc] S330 — the script tests that run the example say --demo (audit B2, slice 4a)
+- **Change:** `--demo` added to every new run of the example in `tests/scripts/test_run_pipeline_host.py` (10 invocations), `test_run_pipeline_website_crash_resume.py` (its two argument lists), `test_run_pipeline_data_bad_reply.py` and `test_run_pipeline_data_error_text.py`. The GitHub crash-resume test now also asserts the refusal is the one for a saved FAILED result (`to retry the website stage`), since a resume will soon have other reasons to refuse. No behaviour changed: `--demo` still has no effect.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** `tests/scripts/` (211) pass; ruff clean; no new format findings in the four files.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — the record of a run's choices, with no secret in it (audit B2, slice 2)
 - **Change:** new `src/model_project_constructor/orchestrator/run_choices.py`: the `RunChoices` record (format 1, strict, unknown fields refused); a database address kept as its parts (driver, user, host, port, database, query-parameter names) because SQLAlchemy's masked rendering leaves a password written in the query string; an address SQLAlchemy would split in the wrong place refused by the data agent's own reading; a file kept as its absolute path and SHA-256; the settings the model libraries read by themselves (`ANTHROPIC_BASE_URL`; `AWS_REGION` or `AWS_DEFAULT_REGION`, `ANTHROPIC_BEDROCK_MANTLE_BASE_URL`, `AWS_PROFILE`) recorded for comparison; `MPC_HOST_URL` refused when it carries a user name, password, query or fragment; refusal messages that never echo a secret or a file value. `tests/orchestrator/test_run_choices.py`: 38 tests, 100% branch coverage of the module; 10 mutants in a restored copy, all caught.
 - **Commit/PR:** this commit

@@ -310,7 +310,7 @@ def test_main_refuses_a_live_mismatch_before_anything_is_built(
     monkeypatch.setenv("MPC_HOST", "gitlab")
     monkeypatch.setenv("GITLAB_TOKEN", GITLAB_SECRET)
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
-    _argv(monkeypatch, "--live", "--host", "github")
+    _argv(monkeypatch, "--demo", "--live", "--host", "github")
 
     with pytest.raises(SystemExit) as excinfo:
         run_pipeline_module.main()
@@ -331,7 +331,7 @@ def test_main_follows_mpc_host_when_no_host_flag_is_given(
     monkeypatch.setenv("MPC_HOST", "github")
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
     monkeypatch.setenv("MPC_NAMESPACE", "acme")
-    _argv(monkeypatch, "--live")
+    _argv(monkeypatch, "--demo", "--live")
 
     with pytest.raises(_Stop):
         run_pipeline_module.main()
@@ -348,7 +348,7 @@ def test_main_follows_the_flag_when_mpc_host_is_unset(
 ):
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
     monkeypatch.setenv("MPC_NAMESPACE", "acme")
-    _argv(monkeypatch, "--live", "--host", "github")
+    _argv(monkeypatch, "--demo", "--live", "--host", "github")
 
     with pytest.raises(_Stop):
         run_pipeline_module.main()
@@ -372,7 +372,8 @@ def test_main_refuses_a_live_github_run_with_no_namespace_before_anything_is_bui
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
     if blank is not None:
         monkeypatch.setenv("MPC_NAMESPACE", blank)
-    _argv(monkeypatch, "--live", "--host", "github", "--checkpoint-dir", str(tmp_path / "cp"))
+    cp = str(tmp_path / "cp")
+    _argv(monkeypatch, "--demo", "--live", "--host", "github", "--checkpoint-dir", cp)
 
     with pytest.raises(SystemExit) as excinfo:
         run_pipeline_module.main()
@@ -392,7 +393,7 @@ def test_main_refuses_a_live_github_run_that_follows_mpc_host_and_names_no_names
 ):
     monkeypatch.setenv("MPC_HOST", "github")
     monkeypatch.setenv("GITHUB_TOKEN", GITHUB_SECRET)
-    _argv(monkeypatch, "--live")
+    _argv(monkeypatch, "--demo", "--live")
 
     with pytest.raises(SystemExit) as excinfo:
         run_pipeline_module.main()
@@ -408,12 +409,12 @@ def test_main_keeps_the_preview_name_for_a_dry_run_and_the_default_group_for_git
     """Nothing is created in a dry run, and GitLab's default group is not what finding R2 is
     about: a group that does not exist is a 404 there."""
     monkeypatch.setenv("GITLAB_TOKEN", GITLAB_SECRET)
-    _argv(monkeypatch, "--host", "github")
+    _argv(monkeypatch, "--demo", "--host", "github")
     with pytest.raises(_Stop):
         run_pipeline_module.main()
     assert "Target: my-org on https://api.github.com" in capsys.readouterr().out
 
-    _argv(monkeypatch, "--live", "--host", "gitlab")
+    _argv(monkeypatch, "--demo", "--live", "--host", "gitlab")
     with pytest.raises(_Stop):
         run_pipeline_module.main()
     assert "Target: data-science/model-drafts on https://gitlab.com" in capsys.readouterr().out
@@ -437,7 +438,7 @@ def test_require_namespace_for_live_run_reads_the_mapping_it_is_given(run_pipeli
 def test_main_defaults_to_gitlab_when_neither_is_given(
     run_pipeline_module, runner_calls, monkeypatch, capsys
 ):
-    _argv(monkeypatch)
+    _argv(monkeypatch, "--demo")
 
     with pytest.raises(_Stop):
         run_pipeline_module.main()
@@ -453,7 +454,7 @@ def test_main_lets_a_dry_run_name_a_host_the_variable_does_not(
 ):
     """Nothing is sent in a dry run, so the flag wins and the stale variable is not an error."""
     monkeypatch.setenv("MPC_HOST", "gitlab")
-    _argv(monkeypatch, "--host", "github")
+    _argv(monkeypatch, "--demo", "--host", "github")
 
     with pytest.raises(_Stop):
         run_pipeline_module.main()
@@ -463,7 +464,7 @@ def test_main_lets_a_dry_run_name_a_host_the_variable_does_not(
 
 
 @pytest.mark.parametrize("bad", ["gitlb", ""])
-@pytest.mark.parametrize("mode", [["--live"], []])
+@pytest.mark.parametrize("mode", [["--demo", "--live"], ["--demo"]])
 def test_main_reports_a_bad_mpc_host_as_a_usage_error_not_a_traceback(
     run_pipeline_module, runner_calls, monkeypatch, capsys, bad, mode
 ):
@@ -509,6 +510,7 @@ def test_the_script_refuses_a_live_mismatch_and_prints_neither_token(tmp_path):
         [
             sys.executable,
             str(SCRIPT_PATH),
+            "--demo",
             "--live",
             "--host",
             "github",

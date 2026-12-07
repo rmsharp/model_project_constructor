@@ -54,6 +54,7 @@ def test_a_gateway_that_echoes_the_key_does_not_put_it_in_the_data_report(tmp_pa
             [
                 sys.executable,
                 str(SCRIPT),
+                "--demo",
                 "--llm",
                 "data",
                 "--checkpoint-dir",
