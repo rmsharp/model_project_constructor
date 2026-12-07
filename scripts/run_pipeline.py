@@ -102,6 +102,7 @@ from model_project_constructor.orchestrator import (  # noqa: E402
     skipped_stages,
 )
 from model_project_constructor.orchestrator.config import (  # noqa: E402
+    DEFAULT_CHECKPOINT_DIR,
     DEFAULT_HOST,
     REPO_PLATFORMS,
     ConfigError,
@@ -146,6 +147,21 @@ def load_data_fixture() -> DataReport:
 #: belongs to a person and not an organisation used to create the project in the token owner's
 #: personal account and report success (readiness audit of 2026-12-04, finding R2).
 GITHUB_PREVIEW_NAMESPACE = "my-org"
+
+
+def default_checkpoint_dir(env: Mapping[str, str] | None = None) -> Path:
+    """Where runs are saved when ``--checkpoint-dir`` is not given: ``MPC_CHECKPOINT_DIR``, else
+    ``.orchestrator/checkpoints``.
+
+    The variable was documented (``OPERATIONS.md`` §1, ``.env.example``) and read by
+    ``OrchestratorSettings``, but until Session 330 this script ignored it, so a run and its
+    ``--resume`` looked in different places from what the documents said (readiness audit of
+    2026-12-04, finding F5). A blank value counts as unset, where ``OrchestratorSettings`` would
+    read it as the current folder.
+    """
+    source = os.environ if env is None else env
+    raw = source.get("MPC_CHECKPOINT_DIR", "").strip()
+    return Path(raw).expanduser() if raw else DEFAULT_CHECKPOINT_DIR
 
 
 def require_namespace_for_live_run(
@@ -573,8 +589,11 @@ def main() -> None:
     parser.add_argument(
         "--checkpoint-dir",
         type=Path,
-        default=Path(".orchestrator/checkpoints"),
-        help="Checkpoint directory (default: .orchestrator/checkpoints)",
+        default=None,
+        help=(
+            "Checkpoint directory (default: MPC_CHECKPOINT_DIR if set, else "
+            ".orchestrator/checkpoints)"
+        ),
     )
     parser.add_argument(
         "--live",
@@ -582,6 +601,15 @@ def main() -> None:
         help=(
             "Use a real repo host (requires host token in env, and for github "
             "MPC_NAMESPACE: an organization, or your own username)"
+        ),
+    )
+    parser.add_argument(
+        "--demo",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "Run the demonstration: the built-in example interview and example data "
+            "(tests/fixtures/) instead of a real interview"
         ),
     )
     parser.add_argument(
@@ -665,6 +693,8 @@ def main() -> None:
         ),
     )
     args = parser.parse_args()
+    if args.checkpoint_dir is None:
+        args.checkpoint_dir = default_checkpoint_dir()
 
     # Fail fast: --llm both requires --intake-fixture.
     if args.llm == "both" and not args.intake_fixture:

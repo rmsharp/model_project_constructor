@@ -105,6 +105,7 @@ def test_argparse_accepts_resume_flag(run_pipeline_module, tmp_path, monkeypatch
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("MPC_HOST", raising=False)  # main() now reads it when --host is absent
+    monkeypatch.delenv("MPC_CHECKPOINT_DIR", raising=False)  # and this when --checkpoint-dir is
     monkeypatch.setattr(
         "sys.argv",
         ["run_pipeline.py", "--resume", "smoke_run_id"],
