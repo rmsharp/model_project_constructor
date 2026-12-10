@@ -82,7 +82,7 @@ updates rather than contradicts.
 ## ACTIVE TASK
 
 ### What Session 330 Did
-**Deliverable:** **A restart keeps the run's choices and never fills in example data (clone-readiness audit, step 3: B2, F5) — COMPLETE: 14 commits after the claim, none pushed; the full suite passes (10,903).** A run of `scripts/run_pipeline.py` saves its choices in `run.choices.json` (no secret in it) before it starts; `--resume` reuses each choice left out and refuses each one given differently, before anything is built or written; the example interview and data run only with `--demo` (Q4, answered at the picker with the audit's suggestion).
+**Deliverable:** **A restart keeps the run's choices and never fills in example data (clone-readiness audit, step 3: B2, F5) — COMPLETE: 14 commits after the claim, none pushed at close-out; the full suite passes (10,903).** A run of `scripts/run_pipeline.py` saves its choices in `run.choices.json` (no secret in it) before it starts; `--resume` reuses each choice left out and refuses each one given differently, before anything is built or written; the example interview and data run only with `--demo` (Q4, answered at the picker with the audit's suggestion).
 **Started:** 2026-12-07 · **Completed:** 2026-12-07
 **Workstream:** `methodology/workstreams/DEVELOPMENT_WORKSTREAM.md`. **Ledger:** `CHANGELOG: written` — every commit has its entry; this close-out's is the newest.
 #### What changed
@@ -107,7 +107,7 @@ Claim `ba3df65`. **The record** `55fe5dc` (`CheckpointStore.save_choices`, writt
 **What's next** (estimates unless derived).
 1. **The operator picks from the audit's order** (`audits/2026-12-04-clone-readiness-audit.md` §3; steps 0, 2, 3 and 4 are done). **Step 1, the `BACKLOG.md` cleanup, is now the precondition for filing anything**: 27 B of room below the index (needs Q24 and the rest of Q1). Then step 5, data checks (B5; Q3), and R4 to R7; R7 (a real GitHub run) still settles step 4.
 2. **The wiki**: seven lines on three pages now give refused commands or the old restart rules (`BACKLOG.md` "What the restart fix left", point 5). Editing `docs/wiki/` publishes on commit, so it waits for the operator.
-3. **Push:** GitHub is at `96bb656`; 39 commits are unpushed with this close-out, and an ordinary push publishes the audit report. The operator answered "not yet" this session.
+3. **Pushed after the close-out** (2026-12-10, on the operator's "push"): GitHub has `c8444bf`, so the audit report is public; CI run 48637999802 and the tutorial publish succeeded. `gitleaks` over the whole history: 12 hits, all made-up test values (audit C7 counted 10; step 28).
 
 **Key files.** `scripts/run_pipeline.py:979` (`settle_choices`), `:855` (`merge_saved`), `:774` (`choices_from_flags`), `:737` (`check_demo`), `:831` (`database_conflict`), `:249` (`checked_namespace`); `src/model_project_constructor/orchestrator/run_choices.py:202` (`database_choice`), `:121` (`_query_check`), `:261` (`_address_only`), `:340` (`checked_host_url`), `:373` (`RunChoices`); `src/model_project_constructor/orchestrator/checkpoints.py:159` (`save_choices`); `tests/scripts/test_run_pipeline_choices.py`; `OPERATIONS.md:420` (§5.1, what is checked when); `BACKLOG.md:106`.
 

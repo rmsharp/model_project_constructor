@@ -16,6 +16,14 @@ Dates are commit dates on `master`. Commit hashes are short-form as produced by 
 
 ## 2026-12
 
+### 2026-12-10 · [ad hoc] S330 — pushed `c8444bf` to GitHub: Sessions 327 to 330, the audit report with them
+- **Non-commit actions:** `git push origin master`, on the operator's instruction after the close-out: a fast-forward of 39 commits from `96bb656` to a public repository. Checked before: the range changes no wiki page; it changes `docs/tutorial.md`, so it republishes the tutorial website; `gitleaks` 8.30.1 over the 39 commits reported 2 hits, both made-up test values (a placeholder password, and a sequential string shaped like a GitHub token that fails GitHub's checksum). `git ls-remote` afterwards showed `c8444bf`. CI run 48637999802 succeeded (tests, lint, type check, ledger proofs, the data-agent decoupling test), the first to cover Sessions 327 to 330; Publish Tutorial run 48637999573 succeeded.
+- **Secret scan, whole history** (asked by the operator): 12 hits not in `.gitleaksignore`, all made-up values in `tests/`; 10 of them were public before this push. GitHub's secret scanning and push protection are on and showed no alert. Audit finding C7 counted 10; it is 12 now. Nothing changed for it.
+- **Change:** this entry, and the "unpushed" statements in Session 330's record and receipt.
+- **Commit/PR:** this commit
+- **Session:** S330 · **Verified:** both ledger guards run before this commit.
+- **Model:** Claude Sonnet 5.5
+
 ### 2026-12-07 · [ad hoc] S330 — close out: a restart keeps the run's choices, learnings #474 to #478
 - **Change:** Session 330's record in `SESSION_NOTES.md` (replacing the claim stub), its receipt in `HANDOFFS.md` (complete, self 7, predecessor 8), `PROJECT_LEARNINGS.md` #474 to #478 (`NamedTuple` in a script loaded by path; a part of an address that can carry identity and a secret is kept as a salted digest; normalise as the consumer reads; run the real program down a fixed refusal; `BACKLOG.md`'s room is its body, 208,731 B), and `CLAUDE.md`'s count line (478 learnings, Sessions 9–330).
 - **Non-commit actions:** two workflows after orientation, both read-only: scouting `wf_6bc75440-1be` (4 agents, 0.90 M tokens) and review `wf_7683bdef-9e6` (8 agents, 1.23 M). Real script runs at $0 in the scratchpad. Nothing pushed (the operator's answer: not yet).
